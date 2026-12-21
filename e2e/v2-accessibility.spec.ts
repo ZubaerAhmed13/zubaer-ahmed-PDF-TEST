@@ -28,7 +28,8 @@ test('high-use PDF workspaces pass axe with a real document loaded',async({page}
       name:'accessible-workspace.pdf',mimeType:'application/pdf',buffer:fixture
     });
     await expect(page.locator('.df2-work')).toBeVisible();
-    await expect(page.locator('[data-page-canvas]')).toBeVisible();
+    // Organize opens on its page grid, with the single-page preview hidden.
+    await expect(page.locator(tool==='organize'?'[data-organizer-host] canvas':'[data-page-canvas]').first()).toBeVisible();
     const report=await new AxeBuilder({page})
       .withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa','best-practice'])
       .analyze();
