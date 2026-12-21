@@ -25,7 +25,7 @@ const preferred: Record<string,string> = {
   merge:'Merge PDFs',split:'Split PDF', 'remove-pages':'Remove pages',
   'extract-pages':'Extract pages',rotate:'Rotate PDF',
   'page-numbers':'Page numbers',watermark:'Watermark',compress:'Optimize PDF',
-  'images-to-pdf':'Images to PDF',forms:'Fill PDF forms'
+  'images-to-pdf':'Images to PDF',forms:'PDF forms'
 };
 const descriptions:Record<string,string>={
   'edit-pdf':'Replace supported existing text and images, or add text, shapes, highlights and notes. Preview changes and download an edited copy.',
@@ -34,6 +34,7 @@ const descriptions:Record<string,string>={
   'images-to-pdf':'Combine JPG or PNG images into a PDF with page size, orientation and margin controls.',
   'pdf-to-images':'Convert all or selected PDF pages to PNG or JPEG images and download them in a ZIP archive.',
   'extract-images':'Extract supported embedded raster images, review them visually and download PNGs individually or in a ZIP.',
+  forms:'Fill existing form fields, or add new text fields, checkboxes and dropdowns to a PDF. XFA forms are not supported.',
   preview:'Read PDF pages, select text, navigate with thumbnails or a page number, and download your unchanged original.',
   ocr:'Recognise English or German scans on this device, preserve the visible scan, and review a searchable PDF and extracted text.'
 };

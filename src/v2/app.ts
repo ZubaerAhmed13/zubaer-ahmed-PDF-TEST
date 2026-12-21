@@ -27,6 +27,7 @@ import {V2PipelineEditor,createPipelineDraft} from './pipelineEditor';
 import {createPipeline,runPipeline,validatePipelineFiles,pipelineSummary,type PipelineReport} from './pipeline';
 import {mountPipelineReport} from './pipelineReview';
 import {V2FormFiller,createFormDraft} from './forms';
+import {V2FormBuilder} from './formBuilder';
 import {scanOptions} from '../pdf/scanProcessing';
 import {V2ServerProcessing,serverProcessingAvailable} from './serverProcessing';
 import {prepareServerInput,serverSettings} from './serverTools';
@@ -116,7 +117,7 @@ function toolOptions(id:string):string{
     case 'images-to-pdf':return select('pageSize','Page size',[['a4','A4'],['letter','US Letter'],['original','Original']])
       +select('orientation','Orientation',[['auto','Auto'],['portrait','Portrait'],['landscape','Landscape']])+field('margin','Margin (pt)','24','number')
       +'<label class="df2-check"><input type="checkbox" name="upscale"> Enlarge small images to fit the page</label><div class="df2-scan-review" data-scan-review></div>';
-    case 'forms':return `<div data-form-host></div><label class="df2-check"><input type="checkbox" name="flatten"> Flatten the filled fields</label><p>Flattening makes fields permanent and removes their interactivity. The exported result is reviewed as an actual PDF. Rewriting invalidates existing certificate signatures. Supported text depends on the form's fonts; unsupported characters fail clearly at export.</p>`;
+    case 'forms':return select('formTask','Form task',[['fill','Fill existing fields'],['create','Add new fields']])+`<div data-form-builder hidden></div><div data-form-host></div><div data-form-fill-options><label class="df2-check"><input type="checkbox" name="flatten"> Flatten the filled fields</label><p>Flattening makes fields permanent and removes their interactivity. The exported result is reviewed as an actual PDF. Rewriting invalidates existing certificate signatures. Supported text depends on the form's fonts; unsupported characters fail clearly at export.</p></div><p data-form-create-note hidden>New fields stay editable in the exported PDF, and existing fields keep their values. PDFs with a certificate signature or XFA form cannot be changed here.</p>`;
     default:return '';
   }
 }
@@ -189,6 +190,7 @@ class DocFlowV2 {
   private pipelineReport:PipelineReport|null=null;
   private pipelineZipGeneration=0;
   private formFiller:V2FormFiller|null=null;
+  private formBuilder:V2FormBuilder|null=null;
   private formDraft=createFormDraft();
   private editorInspection:RunningOperation|null=null;
   private editorCanvasSource:ArrayBuffer|null=null;
@@ -255,7 +257,7 @@ class DocFlowV2 {
           <nav class="df2-nav" aria-label="Main navigation">
             <a href="#/"><span>All tools</span></a><a href="#/tools/merge">Merge PDF</a><a href="#/tools/split">Split PDF</a>
           </nav>
-          <span class="df2-version">NEW EXPERIENCE · 2.0 PREVIEW</span>
+          <span class="df2-version">VERSION 2.0</span>
           <button class="df2-iconbutton" data-open-offline aria-label="Offline and storage" title="Offline &amp; storage">⇣</button>
           <button class="df2-iconbutton" data-open-search aria-label="Search PDF tools" title="Search PDF tools">⌕</button>
         </div>
@@ -580,10 +582,11 @@ class DocFlowV2 {
       <div class="df2-work-bottom"><div class="df2-run-status" role="status" data-run-status>Ready to process · ${this.files.length} ${this.files.length===1?'file':'files'}</div>
         <button class="df2-btn df2-btn-outline" data-cancel-processing aria-label="Cancel processing" hidden>Cancel</button>
         <button class="df2-btn df2-btn-outline df2-mobile-options" aria-controls="df2-options" aria-expanded="false" data-mobile-options>Options</button>
-        <button class="df2-btn df2-btn-main" data-run ${tool.id==='edit-pdf'||tool.id==='sign-visual'?'disabled':''}>${tool.id==='workflow'?'Run workflow':tool.id==='batch'?'Run batch':tool.id==='preview'?'Download original':tool.id==='redact-secure'?'Apply permanent redactions':tool.id==='sign-visual'?'Create signed copy':'Run '+esc(tool.name)} <span aria-hidden="true">↗</span></button></div>
+        <button class="df2-btn df2-btn-main" data-run ${tool.id==='edit-pdf'||tool.id==='sign-visual'?'disabled':''}>${tool.id==='workflow'?'Run workflow':tool.id==='batch'?'Run batch':tool.id==='preview'?'Download original':tool.id==='redact-secure'?'Apply permanent redactions':tool.id==='sign-visual'?'Create signed copy':tool.id==='forms'?'Save filled PDF':'Run '+esc(tool.name)} <span aria-hidden="true">↗</span></button></div>
     <input hidden type="file" data-add-file accept="${tool.accepts}" ${tool.multiple?'multiple':''}>
     </main>`;
     const form=this.root.querySelector<HTMLFormElement>('[data-options]');if(form)restoreOptions(form,this.optionValues);
+    if(tool.id==='forms')this.updateFormTask();
     if(['ocr','compress','office-to-pdf'].includes(tool.id))this.updateProcessingMode();
     if(tool.id==='watermark'&&form)this.mountWatermarkSettings(form);
     const scanHost=form?.querySelector<HTMLElement>('[data-scan-review]');
@@ -741,7 +744,10 @@ class DocFlowV2 {
       }
       if(this.tool?.id==='forms'){
         const host=this.root.querySelector<HTMLElement>('[data-form-host]'),paper=this.root.querySelector<HTMLElement>('.df2-canvas-paper');
-        if(host&&paper){this.formFiller=new V2FormFiller(host,canvas,paper,this.formDraft,()=>this.invalidateResult(),page=>this.showPage(page),()=>{const button=this.root.querySelector<HTMLElement>('[data-mobile-options]');if(button?.getClientRects().length){this.root.querySelector('[data-options-pane]')?.classList.add('opened');button.setAttribute('aria-expanded','true');}});await this.formFiller.load(file);if(generation!==this.renderId)return;}
+        if(host&&paper){this.formFiller=new V2FormFiller(host,canvas,paper,this.formDraft,()=>this.invalidateResult(),page=>this.showPage(page),()=>{const button=this.root.querySelector<HTMLElement>('[data-mobile-options]');if(button?.getClientRects().length){this.root.querySelector('[data-options-pane]')?.classList.add('opened');button.setAttribute('aria-expanded','true');}});
+          const filler=this.formFiller,builderHost=this.root.querySelector<HTMLElement>('[data-form-builder]');
+          if(builderHost)this.formBuilder=new V2FormBuilder(builderHost,canvas,paper,this.formDraft.builder,controller.pageCount,()=>filler.fieldNames,()=>this.invalidateResult(),page=>this.showPage(page),()=>this.busy);
+          this.updateFormTask();await filler.load(file);if(generation!==this.renderId)return;}
       }
       if(inspection&&(toolId==='edit-pdf'||toolId==='sign-visual')){
         const paper=this.root.querySelector<HTMLElement>('.df2-canvas-paper');
@@ -803,7 +809,7 @@ class DocFlowV2 {
     const selectedPage=Math.max(1,Math.min(page,controller.pageCount));
     const requestedZoom=this.zoom,requestedFit=this.fitMode;
     this.reader?.clear();
-    this.formFiller?.clearPage();
+    this.formFiller?.clearPage();this.formBuilder?.clearPage();
     this.redaction?.clearPage();
     this.currentPage=selectedPage;
     const pageInput=this.root.querySelector<HTMLInputElement>('[name=readerPage]');if(pageInput)pageInput.value=String(selectedPage);
@@ -826,6 +832,7 @@ class DocFlowV2 {
     ++this.pageNavigationGeneration;
     ++this.ocrPreviewGeneration;
     this.formFiller?.dispose();this.formFiller=null;
+    this.formBuilder?.dispose();this.formBuilder=null;
     this.editorInspection?.cancel();this.editorInspection=null;
     if(invalidate){++this.renderId;this.editorCanvasSource=null;}
     this.reader?.dispose();this.reader=null;
@@ -1020,7 +1027,8 @@ class DocFlowV2 {
     if(imageWatermark)options.rotation=options.imageRotation;
     if(tool.id==='office-to-pdf'||['ocr','compress'].includes(tool.id)&&form.querySelector<HTMLSelectElement>('[name=processingMode]')?.value==='server'){this.serverProcessing?.start(this.files[0]!);return;}
     if(tool.id==='ocr'){if(!form.reportValidity())return;try{scanOptions(options);}catch(error){this.message(error instanceof Error?error.message:'Invalid recognition settings.');return;}}
-    if(tool.id==='forms'){try{if(!this.formFiller)throw Error('Wait for the form preview to finish loading.');options.values=this.formFiller.exportValues();}catch(error){this.message(error instanceof Error?error.message:'Form fields could not be read.');return;}}
+    const addingFields=tool.id==='forms'&&options.formTask==='create';
+    if(tool.id==='forms'){try{if(!this.formFiller||!this.formBuilder)throw Error('Wait for the form preview to finish loading.');if(addingFields)options.fieldDefinitions=this.formBuilder.exportFields();else options.values=this.formFiller.exportValues();}catch(error){this.message(error instanceof Error?error.message:'Form fields could not be read.');return;}}
     if(tool.id==='redact-secure'){
       if(!options.confirmRasterization){this.message('Please confirm the warning that every page becomes an image and document structure is removed.');return;}
       if(!this.redaction){this.message('Wait for the redaction preview to finish loading.');return;}
@@ -1169,13 +1177,13 @@ class DocFlowV2 {
         result={outputs:[{name:'pdf-pages.zip',type:'application/zip',buffer:await blob.arrayBuffer()}],
           info:{format,pageCount}};
       }else{
-        const operation:WorkerOperation=imageWatermark?'watermark-image':tool.operation!;
+        const operation:WorkerOperation=imageWatermark?'watermark-image':addingFields?'forms-create':tool.operation!;
         const running=runWorkerOperation(operation,input,options,p=>progressMessage(p.message+' · '+p.percent+'%'));
         this.cancel=running.cancel;
         result=await running.result;
       }
       if(tool.id==='sign-visual'&&generation===this.processingGeneration){result.outputs[0]!.name='visually-signed.pdf';this.review={kind:'pdf',title:'Review visually signed PDF',buffer:result.outputs[0]!.buffer};}
-      if(tool.id==='forms'&&generation===this.processingGeneration)this.review={kind:'pdf',title:'Review '+(options.flatten?'flattened':'filled')+' PDF form',buffer:result.outputs[0]!.buffer};
+      if(tool.id==='forms'&&generation===this.processingGeneration)this.review={kind:'pdf',title:addingFields?'Review PDF with new form fields':'Review '+(options.flatten?'flattened':'filled')+' PDF form',buffer:result.outputs[0]!.buffer};
       if(generation!==this.processingGeneration)return;
       if(tool.id==='watermark')this.review={kind:'pdf',title:'Review watermarked PDF',buffer:result.outputs[0]!.buffer};
       if(clearsHistory(tool.id))this.revisions.clear();
@@ -1305,6 +1313,7 @@ class DocFlowV2 {
       target.setSelectionRange(start,start);
       return;
     }
+    if(target instanceof HTMLSelectElement&&target.name==='formTask')this.updateFormTask();
     if(target instanceof HTMLSelectElement&&target.name==='processingMode'){this.captureOptions();this.updateProcessingMode();}
     if((this.tool?.id==='pdf-to-images'||visualPageTools.has(this.tool?.id??''))&&target instanceof HTMLInputElement&&target.name==='pages')this.syncPageSelection();
     if(target instanceof HTMLSelectElement&&target.name==='compressionPreset'){
@@ -1315,6 +1324,12 @@ class DocFlowV2 {
       const preset=target.form?.querySelector<HTMLSelectElement>('[name=compressionPreset]');if(preset)preset.value='custom';
     }
     this.invalidateResult();
+  }
+  private updateFormTask():void{
+    const creating=this.root.querySelector<HTMLSelectElement>('[name=formTask]')?.value==='create';
+    this.formFiller?.setActive(!creating);this.formBuilder?.setActive(creating);
+    for(const [selector,hidden] of [['[data-form-fill-options]',creating],['[data-form-create-note]',!creating]] as const){const node=this.root.querySelector<HTMLElement>(selector);if(node)node.hidden=hidden;}
+    const run=this.root.querySelector<HTMLButtonElement>('[data-run]');if(run)run.firstChild!.textContent=creating?'Add fields to PDF ':'Save filled PDF ';
   }
   private syncPageSelection():void {
     const input=this.root.querySelector<HTMLInputElement>('[data-options] [name=pages]');

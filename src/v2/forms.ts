@@ -1,11 +1,12 @@
 import {normalizeEditableFields,formChoiceOptions,type InspectedFormField} from '../pdf/formFields';
 import {runWorkerOperation,type RunningOperation} from '../pdf/workerClient';
 import {renderedPage} from '../pdf/render';
+import {createFormBuilderDraft,type FormBuilderDraft} from './formBuilder';
 type Value=string|boolean|string[];
 type Control=HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement;
 type Binding={field:InspectedFormField;choice?:string;overlay:boolean};
-export type FormDraft={values:Map<string,Value>;modified:Set<string>;initialized:boolean};
-export const createFormDraft=():FormDraft=>({values:new Map(),modified:new Set(),initialized:false});
+export type FormDraft={values:Map<string,Value>;modified:Set<string>;initialized:boolean;builder:FormBuilderDraft};
+export const createFormDraft=():FormDraft=>({values:new Map(),modified:new Set(),initialized:false,builder:createFormBuilderDraft()});
 const supported=new Set(['text','checkbox','radio','dropdown','option-list']);
 const empty=(value:Value|undefined)=>value===undefined||value===''||value===false||(Array.isArray(value)&&!value.length);
 const original=(field:InspectedFormField):Value=>field.type==='checkbox'?field.value==='true':field.multiSelect?[...(field.selected??[])]:field.value;
@@ -17,6 +18,7 @@ export class V2FormFiller{
   private operation:RunningOperation|null=null;
   private disposed=false;
   private ready=false;
+  private active=true;
   constructor(private host:HTMLElement,private canvas:HTMLCanvasElement,private paper:HTMLElement,private draft:FormDraft,private changed:()=>void,private jump:(page:number)=>Promise<void>,private reveal:()=>void){
     host.dataset.formFields='';host.className='df2-form-fields';this.status.setAttribute('role','status');this.status.setAttribute('aria-live','polite');this.status.textContent='Inspecting PDF form fields…';host.replaceChildren(this.status);
     this.overlay.className='df2-form-overlay';this.overlay.setAttribute('role','group');this.overlay.setAttribute('aria-label','PDF form controls on this page');paper.append(this.overlay);canvas.addEventListener('docflow-page-rendered',this.rendered);
@@ -29,9 +31,11 @@ export class V2FormFiller{
       this.fields=normalizeEditableFields(JSON.parse(String(result.info?.fields)));
       if(!this.draft.initialized){for(const field of this.fields){if(supported.has(field.type))this.draft.values.set(field.name,original(field));}this.draft.initialized=true;}
       this.ready=true;this.paintList();this.paintOverlay();
-    }catch(error){if(!this.disposed){this.status.textContent=error instanceof Error?error.message:'Form inspection failed.';this.ready=false;this.clearPage();}}
+    }catch(error){if(!this.disposed){this.status.textContent=error instanceof Error&&error.name==='NO_FORM_FIELDS'?'This PDF has no form fields yet. Set Form task to “Add new fields” to create some.':error instanceof Error?error.message:'Form inspection failed.';this.ready=false;this.clearPage();}}
     finally{this.operation=null;}
   }
+  get fieldNames():string[]{return this.fields.map(field=>field.name);}
+  setActive(active:boolean):void{this.active=active;this.host.hidden=!active;if(active)this.paintOverlay();else this.clearPage();}
   private control(field:InspectedFormField,overlay:boolean,label:string,choice?:string):Control{
     let input:Control;
     const textInput=field.type==='text'||(field.type==='dropdown'&&field.editable);
@@ -64,7 +68,7 @@ export class V2FormFiller{
   clearPage():void{this.overlay.hidden=true;for(const [input,binding] of this.bindings)if(binding.overlay)this.bindings.delete(input);this.overlay.replaceChildren();}
   private rendered=():void=>this.paintOverlay();
   private paintOverlay():void{
-    if(!this.ready||this.disposed)return;const detail=renderedPage(this.canvas);if(!detail)return;
+    if(!this.ready||!this.active||this.disposed)return;const detail=renderedPage(this.canvas);if(!detail)return;
     const focused=document.activeElement instanceof HTMLElement&&this.overlay.contains(document.activeElement)?document.activeElement.dataset.formField:undefined;
     this.clearPage();const bounds=this.canvas.getBoundingClientRect(),origin=this.paper.getBoundingClientRect();Object.assign(this.overlay.style,{left:bounds.x-origin.x+'px',top:bounds.y-origin.y+'px',width:bounds.width+'px',height:bounds.height+'px'});this.overlay.hidden=false;
     for(const field of this.fields)if(supported.has(field.type))for(const widget of field.widgets??[]){

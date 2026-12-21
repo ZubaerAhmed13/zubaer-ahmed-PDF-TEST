@@ -4,6 +4,7 @@ import { recompressPdfImages } from '../pdf/imageRecompression';
 import { cropPdf, editMetadata, annotatePdf, signPdfVisually } from '../pdf/essentialEdits';
 import { addImageWatermark } from '../pdf/imageWatermark';
 import { metadata } from '../pdf/metadata';
+import { createFormFields } from '../pdf/formCreation';
 import { normalizePdfError } from '../pdf/errors';
 import type { OperationResult, WorkerRequest, WorkerResponse } from '../pdf/types';
 
@@ -33,6 +34,7 @@ const handlers = {
   metadata,
   'forms-inspect': inspectForms,
   'forms-fill': fillForms,
+  'forms-create': createFormFields,
   crop: cropPdf,
   'metadata-edit': editMetadata,
   annotate: annotatePdf,
