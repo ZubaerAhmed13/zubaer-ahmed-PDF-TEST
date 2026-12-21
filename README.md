@@ -1,12 +1,14 @@
 # DocFlow Professional
 
-This branch contains **DocFlow 2.0**. All 29 tools work in the new interface. It can replace or remove supported PDF text and images, with shared undo and a preview of the saved PDF, and it can add new fillable text fields, checkboxes and dropdowns. Office to PDF needs the optional processing server, which stays off for users. See [delivery progress](docs/DELIVERY_PROGRESS.md), [native editing acceptance](docs/NATIVE_CONTENT_ACCEPTANCE.md) and [form acceptance](docs/FORMS_V2_ACCEPTANCE.md). The public site runs U1, described below, until this branch is merged.
-
 A local-first PDF workspace with 29 tools, built with TypeScript/Vite. PDF processing stays in the browser. Optional Supabase accounts synchronise favourite/recent tool IDs only.
 
 Production: https://zubaerahmed13.github.io/zubaer-ahmed-PDF-TEST/
 
 ## Current release
+
+**DocFlow 2.0 (v2.0.0)** rebuilds the interface around one document workspace. All 29 tools work in it. It can replace or remove supported PDF text and images, with shared undo and a preview of the saved PDF, and it can add new fillable text fields, checkboxes and dropdowns. Office to PDF needs the optional processing server, which stays off for users. See [delivery progress](docs/DELIVERY_PROGRESS.md), [native editing acceptance](docs/NATIVE_CONTENT_ACCEPTANCE.md) and [form acceptance](docs/FORMS_V2_ACCEPTANCE.md).
+
+## Previous release: U1
 
 **U1 / v0.11.0** introduces dedicated tool and result pages across all 29 tools. Choose a tool, select a file, edit or configure it, then review and download the actual output on a separate page. Return to editing keeps the mounted workspace. See the [release record](docs/U1_RELEASE.md).
 
