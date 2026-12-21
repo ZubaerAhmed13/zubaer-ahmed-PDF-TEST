@@ -1,6 +1,6 @@
 # DocFlow Professional
 
-This branch contains the **DocFlow 2.0 preview**, with 22 of the 29 tool adapters connected. It now includes actual replacement/removal of supported PDF text and image objects, with shared undo and a preview of the saved PDF. See [delivery progress](docs/DELIVERY_PROGRESS.md) and [native editing acceptance](docs/NATIVE_CONTENT_ACCEPTANCE.md). The U1 release described below remains the historical production baseline until v2 parity and release checks pass.
+This branch contains **DocFlow 2.0**. All 29 tools work in the new interface. It can replace or remove supported PDF text and images, with shared undo and a preview of the saved PDF, and it can add new fillable text fields, checkboxes and dropdowns. Office to PDF needs the optional processing server, which stays off for users. See [delivery progress](docs/DELIVERY_PROGRESS.md), [native editing acceptance](docs/NATIVE_CONTENT_ACCEPTANCE.md) and [form acceptance](docs/FORMS_V2_ACCEPTANCE.md). The public site runs U1, described below, until this branch is merged.
 
 A local-first PDF workspace with 29 tools, built with TypeScript/Vite. PDF processing stays in the browser. Optional Supabase accounts synchronise favourite/recent tool IDs only.
 

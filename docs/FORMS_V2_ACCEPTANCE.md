@@ -19,3 +19,11 @@ The prior published source passed 85 v2 Chromium journeys and 216 units. This ro
 The same input-boundary review reproduced an unrelated output corruption: an untouched field named `constructor` inherited a JavaScript prototype property and was rewritten. Only own submitted properties now count as edits, and non-object value payloads are rejected. The regression was observed failing before the fix.
 
 The same follow-up makes workflow file names readable, keeps per-file states visible while collapsing repetitive preservation details, and labels queue completion independently of document success. A separate Vercel static-preview package preserves the existing nested asset/service-worker path and records the exact Git commit. Production promotion remains gated separately.
+
+## New form fields — 21 December 2026
+
+The Form task setting adds a second mode to the same tool. **Add new fields** places text fields, checkboxes and dropdowns on any page. Fields are dragged and resized on the page. Arrow keys move the selected field, Shift with arrow keys resizes it, and Delete removes it. Number inputs give exact positions. The export contains real AcroForm widgets, and existing fields keep their values.
+
+This ports the unmerged `feature/u8-acroform-field-creation` worker and corrects its geometry. That branch ignored CropBox and page rotation, so fields on those pages landed in the wrong place or outside the visible page. Positions are now percentages of the page as displayed. Unit tests compare the saved rectangle with hand-computed values for a cropped page at all four rotations. PyMuPDF 1.26.6 independently read 16 widgets at the requested positions, and the rendered text was upright at each rotation. A browser test exports a field from a cropped sideways page and confirms that it reopens where it was shown.
+
+Limits: 40 fields per run, at least 12 points wide and high, and 25 choices of up to 60 characters. Names are unique and contain no dots. PDFs with XFA or a certificate signature are refused. Radio groups, signature fields, and moving or deleting fields that are already in the PDF are not supported. Text in filled fields uses the form's default font, so characters outside that font can still fail at export. Touch dragging on a physical phone and manual screen-reader use remain open.

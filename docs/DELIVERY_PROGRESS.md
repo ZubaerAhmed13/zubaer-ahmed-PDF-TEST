@@ -66,3 +66,12 @@ The 25-case Chromium run passed, including the downloaded merge order, pixel che
 The release checks now run through DocFlow 2.0. They verify all 29 public tool routes, the scoped service worker, release identity, and reopened downloads from local encryption, crop, metadata and revision workflows. The retired browser specs remain available for reviewing legacy parity.
 
 Repair now verifies every page of the qpdf rewrite with PDF.js before showing a download. Two damaged fixtures preserve their original text, a missing page fails closed, and a cancelled verification can be retried with the same input. The 1,001-page and cancellation checks failed before verification was restored. All 128 public Chromium checks and 306 unit tests passed locally, along with typecheck, lint and provenance. The three-browser CI evidence and public acceptance gates remain separate.
+
+## 21 December 2026 — release blockers and new form fields
+
+- **Dependency audit:** Vite 6.4.6, cross-spawn 7.1.2 and refreshed lint and test packages clear every known advisory in the app and the processing backend. The audit gate had started to fail for both, and `main` still has the old versions.
+- **Contrast:** help text on Redaction, Visual signature, Organize, Workflow and Batch was below 4.5:1 and is now darker. The expanded axe journey also expected a single-page preview on Organize, which opens on its page grid. The journey now waits for that grid.
+- **Forms:** new text, checkbox and dropdown fields can be added on the page. [Acceptance and limits](FORMS_V2_ACCEPTANCE.md).
+- **Release identity:** the package version is 2.0.0 and the header no longer says preview.
+
+Still open before publication: physical iPhone and Android checks, a manual keyboard and screen-reader pass, the 30-attempt user protocol, and Cloud Sync with a real account in two browsers. Server processing stays disabled for users.

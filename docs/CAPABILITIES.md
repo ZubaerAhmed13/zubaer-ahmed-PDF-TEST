@@ -1,6 +1,6 @@
 # Current capability and evidence matrix
 
-Current release: U1 / 0.11.0, 29 tool IDs; the original 28 stable IDs are retained. Test links identify coverage; passing results must be checked at the exact release SHA. Catalog preservation is not implied by a structural/lossless label.
+Public release: U1 / 0.11.0. This branch: 2.0.0. Both have 29 tool IDs; the original 28 stable IDs are retained. Test links identify coverage; passing results must be checked at the exact release SHA. Catalog preservation is not implied by a structural/lossless label.
 
 | Tool / ID | Coverage | Important boundary |
 |---|---|---|
@@ -26,7 +26,7 @@ Current release: U1 / 0.11.0, 29 tool IDs; the original 28 stable IDs are retain
 | Images to PDF (`images-to-pdf`) | [Browser coverage](../e2e/release.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
 | PDF to images (`pdf-to-images`) | [Browser coverage](../e2e/color-fidelity.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
 | Extract images (`extract-images`) | [Browser coverage](../e2e/extract-images.spec.ts) | Decoded rasters, not original compressed-byte extraction. |
-| Fill PDF forms (`forms`) | [Browser coverage](../e2e/forms-matrix.spec.ts) | Supported AcroForm only; XFA unsupported; flatten removes fields. |
+| PDF forms (`forms`) | [Filling](../e2e/v2-forms.spec.ts), [new fields](../e2e/v2-form-builder.spec.ts) | Fills supported AcroForm fields and adds text, checkbox and dropdown fields (40 per run). XFA unsupported; flatten removes fields; certificate-signed PDFs cannot receive new fields. |
 | Protect PDF (`protect-pdf`) | [Browser coverage](../e2e/encryption.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
 | Unlock PDF (`unlock-pdf`) | [Browser coverage](../e2e/encryption.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
 | Document information (`metadata`) | [Browser coverage](../e2e/input-resilience.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
