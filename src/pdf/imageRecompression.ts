@@ -1,34 +1,24 @@
 /// <reference lib="webworker" />
-import { PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFNumber, PDFRawStream } from 'pdf-lib';
+import { decodePixels, imageCandidates, looksLikePhoto, packPlainStreams, rawJpeg, rgbaPixels } from './imageStreams';
 import { PdfOperationError } from './errors';
 import type { InputFile, OperationProgress, OperationResult, OutputFile } from './types';
 
 type Progress = (progress: OperationProgress) => void;
 
-interface EligibleImage {
-  ref: PDFRef;
-  stream: PDFRawStream;
-  width: number;
-  height: number;
-}
-
 const names = {
-  Subtype: PDFName.of('Subtype'),
-  Image: PDFName.of('Image'),
   Filter: PDFName.of('Filter'),
   DCTDecode: PDFName.of('DCTDecode'),
   ColorSpace: PDFName.of('ColorSpace'),
-  DeviceRGB: PDFName.of('DeviceRGB'),
   BitsPerComponent: PDFName.of('BitsPerComponent'),
   Width: PDFName.of('Width'),
   Height: PDFName.of('Height'),
-  SMask: PDFName.of('SMask'),
-  Mask: PDFName.of('Mask'),
-  ImageMask: PDFName.of('ImageMask'),
   Decode: PDFName.of('Decode'),
   DecodeParms: PDFName.of('DecodeParms'),
   Length: PDFName.of('Length')
 };
+/** Uncompressed RGBA pixels are held in memory once, so very large lossless images stay as they are. */
+const maxLosslessPixels = 36_000_000;
 
 function progress(emit: Progress, completed: number, total: number, message: string): void {
   const safeTotal = Math.max(total, 1);
@@ -67,39 +57,16 @@ function pdfOutput(name: string, bytes: Uint8Array): OutputFile {
   return { name, type: 'application/pdf', buffer: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer };
 }
 
-function nameEquals(value: unknown, expected: PDFName): boolean {
-  return value instanceof PDFName && value.asString() === expected.asString();
-}
-
-function eligibleImages(doc: PDFDocument): EligibleImage[] {
-  const images: EligibleImage[] = [];
-  for (const [ref, object] of doc.context.enumerateIndirectObjects()) {
-    if (!(object instanceof PDFRawStream)) continue;
-    const dict = object.dict;
-    if (!nameEquals(dict.get(names.Subtype), names.Image)) continue;
-    if (!nameEquals(dict.get(names.Filter), names.DCTDecode)) continue;
-    if (!nameEquals(dict.get(names.ColorSpace), names.DeviceRGB)) continue;
-    const bits = dict.lookupMaybe(names.BitsPerComponent, PDFNumber)?.asNumber() ?? 8;
-    const width = dict.lookupMaybe(names.Width, PDFNumber)?.asNumber() ?? 0;
-    const height = dict.lookupMaybe(names.Height, PDFNumber)?.asNumber() ?? 0;
-    if (bits !== 8 || !Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2) continue;
-    if (dict.has(names.SMask) || dict.has(names.Mask) || dict.has(names.ImageMask) || dict.has(names.Decode) || dict.has(names.DecodeParms)) continue;
-    const bytes = object.getContents();
-    if (bytes.length < 1024 || bytes[0] !== 0xff || bytes[1] !== 0xd8) continue;
-    images.push({ ref, stream: object, width, height });
-  }
-  return images;
-}
-
 function ownArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
-async function reencodeJpeg(source: Uint8Array, width: number, height: number, maxDimension: number, quality: number): Promise<{ bytes: Uint8Array; width: number; height: number }> {
+async function encodeJpeg(source: Blob | ImageData, width: number, height: number, maxDimension: number, quality: number): Promise<{ bytes: Uint8Array; width: number; height: number }> {
   if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas === 'undefined') {
     throw new PdfOperationError('IMAGE_RECOMPRESSION_UNAVAILABLE', 'This browser does not expose the worker-side image APIs required for professional JPEG recompression.');
   }
-  const bitmap = await createImageBitmap(new Blob([ownArrayBuffer(source)], { type: 'image/jpeg' }));
+  // PDF viewers read the stored samples directly, so browser colour conversion stays off.
+  const bitmap = await createImageBitmap(source, { colorSpaceConversion: 'none' });
   try {
     if (bitmap.width !== width || bitmap.height !== height) {
       throw new PdfOperationError('IMAGE_DIMENSION_MISMATCH', 'A JPEG image stream reported dimensions that do not match its decoded pixels; it was not safe to recompress.');
@@ -110,8 +77,10 @@ async function reencodeJpeg(source: Uint8Array, width: number, height: number, m
     const canvas = new OffscreenCanvas(targetWidth, targetHeight);
     const context = canvas.getContext('2d', { alpha: false });
     if (!context) throw new PdfOperationError('CANVAS_CONTEXT_UNAVAILABLE', 'The browser could not create an offscreen 2D canvas for JPEG recompression.');
+    context.imageSmoothingQuality = 'high';
     context.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
     const encoded = await canvas.convertToBlob({ type: 'image/jpeg', quality });
+    if (encoded.type !== 'image/jpeg') throw new PdfOperationError('IMAGE_RECOMPRESSION_UNAVAILABLE', 'This browser cannot write JPEG images here.');
     return { bytes: new Uint8Array(await encoded.arrayBuffer()), width: targetWidth, height: targetHeight };
   } finally {
     bitmap.close();
@@ -127,27 +96,35 @@ export async function recompressPdfImages(files: InputFile[], options: Record<st
 
   emit({ stage: 'preparing', completed: 0, total: 1, percent: 4, message: 'Inspecting PDF image streams' });
   const doc = await loadPdf(file);
-  const candidates = eligibleImages(doc);
+  const candidates = imageCandidates(doc);
   let recompressed = 0;
   let skipped = 0;
   let imageBytesBefore = 0;
   let imageBytesAfter = 0;
 
   if (!candidates.length) {
-    emit({ stage: 'writing', completed: 1, total: 1, percent: 94, message: 'No safe RGB JPEG streams found; applying structural optimization only' });
+    emit({ stage: 'writing', completed: 1, total: 1, percent: 94, message: 'No images to compress; applying lossless optimization only' });
   }
 
   for (let index = 0; index < candidates.length; index += 1) {
     const candidate = candidates[index]!;
     const original = candidate.stream.getContents();
     imageBytesBefore += original.length;
-    progress(emit, index, candidates.length, `Recompressing JPEG image ${index + 1} of ${candidates.length}`);
+    progress(emit, index, candidates.length, `Compressing image ${index + 1} of ${candidates.length}`);
     try {
-      const encoded = await reencodeJpeg(original, candidate.width, candidate.height, maxDimension, quality);
-      if (encoded.bytes.length < original.length * minimumSavingRatio) {
+      let source: Blob | ImageData | null = null;
+      if (candidate.kind === 'jpeg') source = new Blob([ownArrayBuffer(rawJpeg(original))], { type: 'image/jpeg' });
+      else if (candidate.width * candidate.height <= maxLosslessPixels) {
+        const pixels = decodePixels(doc, candidate);
+        if (pixels && looksLikePhoto(pixels, candidate.width, candidate.height, candidate.color.channels)) source = new ImageData(rgbaPixels(pixels, candidate.color.channels), candidate.width, candidate.height);
+      }
+      const encoded = source && await encodeJpeg(source, candidate.width, candidate.height, maxDimension, quality);
+      if (encoded && encoded.bytes.length < original.length * minimumSavingRatio) {
         const dict = candidate.stream.dict.clone(doc.context);
         dict.set(names.Filter, names.DCTDecode);
-        dict.set(names.ColorSpace, names.DeviceRGB);
+        dict.delete(names.DecodeParms);
+        dict.delete(names.Decode);
+        dict.set(names.ColorSpace, candidate.color.output);
         dict.set(names.BitsPerComponent, PDFNumber.of(8));
         dict.set(names.Width, PDFNumber.of(encoded.width));
         dict.set(names.Height, PDFNumber.of(encoded.height));
@@ -164,9 +141,10 @@ export async function recompressPdfImages(files: InputFile[], options: Record<st
       imageBytesAfter += original.length;
       skipped += 1;
     }
-    progress(emit, index + 1, candidates.length, `Processed JPEG image ${index + 1} of ${candidates.length}`);
+    progress(emit, index + 1, candidates.length, `Processed image ${index + 1} of ${candidates.length}`);
   }
 
+  const packedStreams = packPlainStreams(doc);
   emit({ stage: 'writing', completed: 1, total: 1, percent: 96, message: 'Writing optimized PDF without rasterizing pages' });
   const bytes = await doc.save({ useObjectStreams: true, addDefaultPage: false, updateFieldAppearances: true });
   emit({ stage: 'finalizing', completed: 1, total: 1, percent: 100, message: 'Complete' });
@@ -174,13 +152,14 @@ export async function recompressPdfImages(files: InputFile[], options: Record<st
   return {
     outputs: [pdfOutput('optimized.pdf', bytes)],
     info: {
-      mode: 'Selective JPEG XObject recompression',
+      mode: 'Selective image recompression',
       pageRasterization: false,
       imageQuality: quality,
       maxImageDimension: maxDimension,
       eligibleImages: candidates.length,
       recompressedImages: recompressed,
       skippedImages: skipped,
+      packedStreams,
       imageBytesBefore,
       imageBytesAfter,
       inputBytes: file.buffer.byteLength,

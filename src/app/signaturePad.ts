@@ -2,7 +2,7 @@
  * Browser-only ink signature pad. No signature is persisted, uploaded or
  * transmitted outside the local processing worker.
  */
-export function mountSignaturePad(host: HTMLElement,initialData=''): {
+export function mountSignaturePad(host: HTMLElement,initialData='',height=210): {
   getData: () => string;
   dispose: () => void;
 } {
@@ -12,7 +12,7 @@ export function mountSignaturePad(host: HTMLElement,initialData=''): {
   intro.textContent = 'Draw using touch, pen or mouse, or enter a name below. This creates a visible mark, not a digital certificate.';
   const canvas = document.createElement('canvas');
   canvas.width = 720;
-  canvas.height = 210;
+  canvas.height = height;
   canvas.className = 'signature-drawing';
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', 'Draw your visual signature with a pointer. Typed name is also available.');

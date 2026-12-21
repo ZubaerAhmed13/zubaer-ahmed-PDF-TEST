@@ -13,6 +13,12 @@ const kinds:[Kind,string][]=[
 ];
 const uid=():string=>'v2-'+crypto.randomUUID();
 const escaping=(s:string):string=>s.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]!));
+/** Height divided by width, read from the PNG header, so drawn and typed signatures keep their shape. */
+function pngRatio(data=''):number{
+  try{const bytes=Uint8Array.from(atob(data.slice(data.indexOf(',')+1,data.indexOf(',')+33)),char=>char.charCodeAt(0)),view=new DataView(bytes.buffer),ratio=view.getUint32(20)/view.getUint32(16);if(ratio>0&&Number.isFinite(ratio))return ratio;}
+  catch{/* Fall back to the standard signature shape. */}
+  return 210/720;
+}
 export class V2PageEditor {
   private plan:EditPlan;
   private history:EditorDraft['history'];
@@ -97,7 +103,7 @@ export class V2PageEditor {
     const frame=this.frame();if(!frame)return;
     if(this.plan.objects.length>=MAX_EDIT_OBJECTS){this.status.textContent='Maximum 1,000 objects per document.';return;}
     const size=displaySize(frame);
-    const width=Math.min(size.width*.46,kind==='comment'?28:220),height=kind==='text'?54:kind==='comment'?28:kind==='signature'?width*210/720:kind==='image'?120:76;
+    const width=Math.min(size.width*.46,kind==='comment'?28:220),height=kind==='text'?54:kind==='comment'?28:kind==='signature'?width*pngRatio(data):kind==='image'?120:76;
     const obj:EditObject={
       id:uid(),page:this.page,kind,x:Math.round(size.width*.16),y:Math.round(size.height*.2),
       width:Math.min(width,size.width),height:Math.min(height,size.height),
@@ -215,7 +221,7 @@ export class V2PageEditor {
     const tools=kinds.map(([kind,label])=>`<button type="button" data-editor-add="${kind}">${escaping(label)}</button>`).join('');
     const list=this.plan.objects.filter(o=>o.page===this.page).map(o=>
       `<button type="button" data-editor-select="${o.id}" aria-pressed="${o.id===this.selected}">${escaping(o.kind.replace('-',' '))} · ${escaping((o.text??'Object').slice(0,28))}</button>`).join('');
-    this.panel.innerHTML=`<div class="df2-editor-heading"><strong>${this.mode==='signature'?'Signature placement':'Add content and annotations'}</strong><p>${this.mode==='signature'?'Place a typed mark or drawing above, then move and size it on the page.':'Use Existing content to replace supported source text and images.'}</p></div>
+    this.panel.innerHTML=`<div class="df2-editor-heading"><strong>${this.mode==='signature'?'Signature placement':'Add content and annotations'}</strong><p>${this.mode==='signature'?'Place a typed mark or drawing above, then move and size it on the page.':'Place new items on top of the page.'}</p></div>
       ${this.mode==='signature'?'':`<div class="df2-editor-add">${tools}<label class="df2-editor-image">Add image<input type="file" data-editor-image accept="image/png,image/jpeg"></label></div>`}
       <div class="df2-editor-history"><button data-editor-undo ${this.history.canUndo?'':'disabled'}>↶ Undo</button>
       <button data-editor-redo ${this.history.canRedo?'':'disabled'}>↷ Redo</button></div>

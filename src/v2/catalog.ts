@@ -4,7 +4,7 @@ import {serverProcessingAvailable} from './serverProcessing';
 
 export type V2Tool = {
   id: string; name: string; category: string; description: string; icon: string;
-  multiple: boolean; accepts: string; operation: WorkerOperation | null;
+  action: string; multiple: boolean; accepts: string; operation: WorkerOperation | null;
   readiness: 'active' | 'rebuilding'; featured: boolean;
 };
 const nativeOperations: Partial<Record<string, WorkerOperation>> = {
@@ -24,10 +24,19 @@ const symbols: Record<string,string> = {
 const preferred: Record<string,string> = {
   merge:'Merge PDFs',split:'Split PDF', 'remove-pages':'Remove pages',
   'extract-pages':'Extract pages',rotate:'Rotate PDF',
-  'page-numbers':'Page numbers',watermark:'Watermark',compress:'Optimize PDF',
+  'page-numbers':'Page numbers',watermark:'Watermark',compress:'Compress PDF',
   'images-to-pdf':'Images to PDF',forms:'PDF forms'
 };
+/** The main button says what the person gets. */
+const actions:Record<string,string>={
+  merge:'Merge PDFs',split:'Split PDF',organize:'Save new page order','remove-pages':'Remove pages','extract-pages':'Extract pages',rotate:'Rotate pages',crop:'Crop PDF',
+  compress:'Compress PDF','edit-pdf':'Save edited PDF',annotate:'Add annotation','page-numbers':'Add page numbers',watermark:'Add watermark','metadata-edit':'Save properties',
+  'sign-visual':'Create signed copy',forms:'Save filled PDF','redact-secure':'Apply permanent redactions','images-to-pdf':'Create PDF','pdf-to-images':'Convert to images','extract-images':'Extract images',
+  ocr:'Recognise text',compare:'Compare PDFs','text-search':'Find and extract text',preview:'Download original',metadata:'Show information',
+  'protect-pdf':'Protect PDF','unlock-pdf':'Unlock PDF','repair-pdf':'Repair PDF',workflow:'Run workflow',batch:'Run batch'
+};
 const descriptions:Record<string,string>={
+  compress:'Make a PDF smaller by compressing its photos and scans. Text and drawings stay sharp.',
   'edit-pdf':'Replace supported existing text and images, or add text, shapes, highlights and notes. Preview changes and download an edited copy.',
   organize:'Arrange page thumbnails, duplicate or remove pages and undo changes before exporting a new PDF.',
   watermark:'Add text or a PNG or JPEG logo to PDF pages with size, position and opacity controls.',
@@ -43,13 +52,13 @@ export const groups = [
 ];
 export const v2Tools: V2Tool[] = tools.map(t=>({
   id:t.id, name:preferred[t.id] ?? t.name, category:t.category,
-  description:descriptions[t.id]??t.description, icon:symbols[t.id]??t.icon,
+  description:descriptions[t.id]??t.description, icon:symbols[t.id]??t.icon, action:actions[t.id]??'Create file',
   multiple:t.multipleFiles, accepts:t.id==='images-to-pdf'?'.png,.jpg,.jpeg,image/png,image/jpeg':'.pdf,application/pdf',
   operation:nativeOperations[t.id]??null,
   readiness:nativeOperations[t.id] || ['ocr','workflow','batch','redact-secure','preview','pdf-to-images','extract-images','text-search','compare','protect-pdf','unlock-pdf','repair-pdf'].includes(t.id) ? 'active':'rebuilding',
   featured:['merge','split','compress','edit-pdf','organize','rotate'].includes(t.id)
 }));
-if(serverProcessingAvailable())v2Tools.push({id:'office-to-pdf',name:'Office to PDF',category:'convert',description:'Convert DOCX, PowerPoint or Excel files in a temporary server worker. Sign-in and explicit upload consent required.',icon:'▤',multiple:false,accepts:'.docx,.pptx,.xlsx',operation:null,readiness:'active',featured:false});
+if(serverProcessingAvailable())v2Tools.push({id:'office-to-pdf',name:'Office to PDF',category:'convert',description:'Convert DOCX, PowerPoint or Excel files in a temporary server worker. Sign-in and explicit upload consent required.',icon:'▤',action:'Convert to PDF',multiple:false,accepts:'.docx,.pptx,.xlsx',operation:null,readiness:'active',featured:false});
 export const activeTools=v2Tools.filter(t=>t.readiness==='active');
 export const getTool=(id:string): V2Tool|undefined=>v2Tools.find(t=>t.id===id);
 export const categoryLabel=(id:string):string=>groups.find(g=>g.id===id)?.label??'Tools';
