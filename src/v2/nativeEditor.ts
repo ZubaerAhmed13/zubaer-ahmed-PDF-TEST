@@ -18,7 +18,9 @@ export class V2NativeEditor {
   private status='';
   private validationFocus:SourceFocus|null=null;
   constructor(private paper:HTMLElement,private canvas:HTMLCanvasElement,host:HTMLElement,private file:File,private draft:EditorDraft,private commit:(plan:NativeEditPlan,preview:ArrayBuffer)=>void,private hideEditableHighlights:boolean){
-    this.panel.className='df2-native-panel';this.panel.setAttribute('aria-label','Existing PDF content');this.panel.tabIndex=-1;host.append(this.panel);
+    this.panel.className='df2-native-panel';this.panel.setAttribute('aria-label','Existing PDF content');this.panel.tabIndex=-1;
+    // Changing what is already on the page is the main reason to open this tool, so it comes first.
+    const additions=host.querySelector('.df2-editor-panel');if(additions)additions.before(this.panel);else host.append(this.panel);
     this.overlay.className='df2-native-overlay';this.overlay.setAttribute('role','group');this.overlay.setAttribute('aria-label','Existing PDF text and images');paper.append(this.overlay);
     this.panel.addEventListener('click',this.click);this.panel.addEventListener('input',this.input);this.panel.addEventListener('change',this.change);
     this.overlay.addEventListener('click',this.click);this.canvas.addEventListener('docflow-page-rendered',this.rendered);this.paint();
@@ -70,7 +72,7 @@ export class V2NativeEditor {
     this.panel.setAttribute('aria-busy',String(this.applying));
     const {enabled,pending}=this.draft.native,inspection=this.inspections.get(this.page),item=this.item(),source=this.draft.history.current.source,change=source?.edits.find(e=>e.id===item?.id);
     const values=item?pending[item.id]??(change?.kind==='text'?change:{text:item.text??'',font:'original' as const}):null;
-    this.panel.innerHTML=`<h2>Existing content</h2><button type="button" data-source-toggle aria-pressed="${enabled}">${enabled?'Hide source selection':'Select existing content'}</button>
+    this.panel.innerHTML=`<h2>Change existing text or images</h2>${enabled?'':'<p>Turn this on, then click any outlined text or image on the page.</p>'}<button type="button" data-source-toggle aria-pressed="${enabled}">${enabled?'Hide source selection':'Select existing content'}</button>
       ${enabled?`<p>Change actual PDF text or images. Font changes affect layout; review the page before downloading. Removal is not secure redaction.</p>
       <div class="df2-source-list" aria-label="Source objects on page ${this.page}">${inspection?.objects.map(o=>`<button type="button" data-source-select="${o.id}" aria-pressed="${item?.id===o.id}">${escape(o.kind==='text'?o.text??'Text':o.kind==='image'?'Image':'Grouped or vector content')}${source?.edits.some(e=>e.id===o.id)?' · changed':''}</button>`).join('')??''}</div>
       ${item?`<div class="df2-source-properties"><strong>${escape(item.font??item.kind)}</strong>${!item.editable?`<p>${escape(item.reason??'Unsupported content.')}</p>`:

@@ -28,6 +28,7 @@ import {createPipeline,runPipeline,validatePipelineFiles,pipelineSummary,type Pi
 import {mountPipelineReport} from './pipelineReview';
 import {V2FormFiller,createFormDraft} from './forms';
 import {V2FormBuilder} from './formBuilder';
+import {findTools,noToolMessage} from './findTools';
 import {scanOptions} from '../pdf/scanProcessing';
 import {V2ServerProcessing,serverProcessingAvailable} from './serverProcessing';
 import {prepareServerInput,serverSettings} from './serverTools';
@@ -95,7 +96,7 @@ function toolOptions(id:string):string{
       +`<label class="df2-control">Pages to export<input name="pages" aria-describedby="df2-image-export-pages" placeholder="All pages"></label>
       <p id="df2-image-export-pages" class="df2-organize-warning">Select thumbnails or enter page ranges like 2, 4-6. A blank field exports every page. Selecting a thumbnail starts a page list.</p>`;
     case 'organize': return `<p class="df2-organize-warning">Arrange page cards in the document area. Reordering preserves page contents. Duplicated pages may increase file size.</p>`;
-    case 'compress': return (serverProcessingAvailable()?select('processingMode','Processing location',[['device','On this device'],['server','Temporary server processing']]):'')+'<fieldset data-processing-local class="df2-ocr-local"><legend>On-device compression</legend>'+select('compressionPreset','Image compression',[['balanced','Balanced quality'],['quality','Higher image quality'],['small','Smaller images'],['custom','Custom settings']])+`<details class="df2-compression-details"><summary>Advanced compression</summary><label class="df2-control">JPEG image quality (%)<input name="jpegQuality" type="number" min="50" max="95" step="1" value="79"></label><label class="df2-control">Maximum image dimension (px)<input name="maxImagePixels" type="number" min="900" max="5000" step="1" value="2200"></label><p>Images above this pixel size are downsampled. This is a pixel limit, not DPI. Smaller images and lower quality can reduce detail.</p></details><p class="df2-organize-warning">Recompresses eligible RGB JPEG images while preserving text and vectors. Other encodings are left unchanged. Results depend on the document.</p></fieldset><div data-processing-server hidden></div>`;
+    case 'compress': return (serverProcessingAvailable()?select('processingMode','Processing location',[['device','On this device'],['server','Temporary server processing']]):'')+'<fieldset data-processing-local class="df2-ocr-local"><legend>On-device compression</legend>'+select('compressionPreset','Image compression',[['balanced','Balanced quality'],['quality','Higher image quality'],['small','Smaller images'],['custom','Custom settings']])+`<details class="df2-compression-details"><summary>Advanced compression</summary><label class="df2-control">JPEG image quality (%)<input name="jpegQuality" type="number" min="50" max="95" step="1" value="79"></label><label class="df2-control">Maximum image dimension (px)<input name="maxImagePixels" type="number" min="900" max="5000" step="1" value="2200"></label><p>Images above this pixel size are downsampled. This is a pixel limit, not DPI. Smaller images and lower quality can reduce detail.</p></details><p class="df2-organize-warning">Compresses photos and scans. Text and drawings stay sharp. A PDF that is mostly text, or already compressed, may not get much smaller.</p></fieldset><div data-processing-server hidden></div>`;
     case 'split':return select('mode','Split method',[['selected','Selected pages'],['ranges','Page ranges'],['individual','Individual pages'],['every','Every N pages']])+field('pages','Pages to extract','')+field('ranges','Separate ranges (semicolon)','1-2;3-4')+field('every','Pages in each part','5','number')+select('splitOutput','Output format',[['zip','ZIP archive'],['pdfs','Separate PDFs']]);
     case 'remove-pages':return field('pages','Pages to remove','');
     case 'extract-pages':return field('pages','Pages to extract','');
@@ -296,12 +297,9 @@ class DocFlowV2 {
     this.recentTools=recentTools;
     try { localStorage.setItem(recentToolsKey,JSON.stringify(recentTools)); } catch { /* Keep preferences in memory when storage is denied. */ }
   }
+  private matchingTools(){return findTools(v2Tools.filter(tool=>this.filter==='all'||this.filter===tool.category),this.search);}
   private home():void {
-    const matches=v2Tools.filter(tool=>{
-      if(this.filter!=='all'&&this.filter!==tool.category)return false;
-      const term=this.search.trim().toLowerCase();
-      return !term||[tool.name,tool.description,tool.category].some(t=>t.toLowerCase().includes(term));
-    });
+    const matches=this.matchingTools();
     this.root.innerHTML=this.header()+`<main id="df2-main" class="df2-home">
       <section class="df2-hero"><div class="df2-hero-copy">
         <div class="df2-overline"><span class="df2-pulse"></span> THE PDF WORKSPACE, REIMAGINED</div>
@@ -325,12 +323,12 @@ class DocFlowV2 {
         <div class="df2-searchbox"><span aria-hidden="true">⌕</span><input type="search" data-tool-search value="${esc(this.search)}" placeholder="Search tools — merge, sign, compress, convert…" aria-label="Search PDF tools"><span class="df2-search-hint">⌘ K</span></div>
         <div class="df2-quick-access" data-quick-access>${this.quickAccess()}</div>
         <div class="df2-filters" role="group" aria-label="Tool categories">${groups.map(group=>`<button type="button" data-category="${group.id}" aria-pressed="${String(this.filter===group.id)}">${esc(group.label)}</button>`).join('')}</div>
-        <div class="df2-catalog-status" aria-live="polite">${matches.length} tools shown · ${activeTools.length} connected to the new workspace</div>
+        <div class="df2-catalog-status" aria-live="polite">${matches.length} ${matches.length===1?'tool':'tools'}</div>
         <div class="df2-toolgrid">${matches.map(t=>this.card(t)).join('')}</div>
-        ${matches.length?'':'<p class="df2-empty">No matching tools. Try a broader search.</p>'}
+        <p class="df2-empty" data-no-tools ${matches.length?'hidden':''}>${esc(noToolMessage(this.search))}</p>
       </section>
       <section class="df2-principles"><span>01 <b>Choose a tool</b></span><i></i><span>02 <b>Work with your document</b></span><i></i><span>03 <b>Download the result</b></span></section>
-    </main><footer class="df2-footer"><span>docflow. &nbsp; Precision made simple.</span><span>Clean-slate product preview · Some tools are still being rebuilt</span></footer>`;
+    </main><footer class="df2-footer"><span>docflow. &nbsp; Precision made simple.</span><span>Version 2.0${serverProcessingAvailable()?'':' · Your PDFs are processed on this device'}</span></footer>`;
     const input=this.root.querySelector<HTMLInputElement>('[data-tool-search]');
     input?.setSelectionRange(this.search.length,this.search.length);
   }
@@ -582,7 +580,7 @@ class DocFlowV2 {
       <div class="df2-work-bottom"><div class="df2-run-status" role="status" data-run-status>Ready to process · ${this.files.length} ${this.files.length===1?'file':'files'}</div>
         <button class="df2-btn df2-btn-outline" data-cancel-processing aria-label="Cancel processing" hidden>Cancel</button>
         <button class="df2-btn df2-btn-outline df2-mobile-options" aria-controls="df2-options" aria-expanded="false" data-mobile-options>Options</button>
-        <button class="df2-btn df2-btn-main" data-run ${tool.id==='edit-pdf'||tool.id==='sign-visual'?'disabled':''}>${tool.id==='workflow'?'Run workflow':tool.id==='batch'?'Run batch':tool.id==='preview'?'Download original':tool.id==='redact-secure'?'Apply permanent redactions':tool.id==='sign-visual'?'Create signed copy':tool.id==='forms'?'Save filled PDF':'Run '+esc(tool.name)} <span aria-hidden="true">↗</span></button></div>
+        <button class="df2-btn df2-btn-main" data-run ${tool.id==='edit-pdf'||tool.id==='sign-visual'?'disabled':''}>${esc(tool.action)} <span aria-hidden="true">↗</span></button></div>
     <input hidden type="file" data-add-file accept="${tool.accepts}" ${tool.multiple?'multiple':''}>
     </main>`;
     const form=this.root.querySelector<HTMLFormElement>('[data-options]');if(form)restoreOptions(form,this.optionValues);
@@ -759,7 +757,7 @@ class DocFlowV2 {
           this.editor.show(this.currentPage);
           this.message(toolId==='sign-visual'?'Draw or type a mark, place it on the page, and review the signed copy.':'Ready to edit supported source content or add text, images and PDF annotations');
           const run=this.root.querySelector<HTMLButtonElement>('[data-run]');if(run)run.disabled=false;
-          if(toolId==='sign-visual'){const host=this.root.querySelector<HTMLElement>('[data-signature-pad-host]');if(host)this.signaturePad=mountSignaturePad(host,this.signatureInk);}
+          if(toolId==='sign-visual'){const host=this.root.querySelector<HTMLElement>('[data-signature-pad-host]');if(host)this.signaturePad=mountSignaturePad(host,this.signatureInk,320);}
           const nativeStatus=this.root.querySelector<HTMLElement>('[data-native-preview-status]');if(nativeStatus&&this.editorDraft.history.current.source?.edits.length)nativeStatus.textContent='Source changes previewed';
         }
       }
@@ -886,7 +884,7 @@ class DocFlowV2 {
       </form>
     </details>`:'';
     const compression=tool.id==='compress'?compressionSummary(value.info):null;
-    const compressionMarkup=compression?`<section class="df2-compression-summary" data-compression-summary aria-label="Compression results"><strong>${compression.savedBytes>0?compression.percent+'% smaller':'No size reduction'}</strong><p>Original ${bytes(compression.input)} → Result ${bytes(compression.output)}</p><p>${value.info?.provider?'Review image detail and page appearance in the exported PDF.':compression.recompressed+' of '+compression.eligible+' eligible JPEG images recompressed. Text and vector objects preserved.'}</p>${compression.savedBytes?'':'<p>This document may already be optimised or use unsupported image encodings. Your original is available below.</p>'}</section>`:'';
+    const compressionMarkup=compression?`<section class="df2-compression-summary" data-compression-summary aria-label="Compression results"><strong>${compression.savedBytes>0?compression.percent+'% smaller':'No size reduction'}</strong><p>Original ${bytes(compression.input)} → Result ${bytes(compression.output)}</p><p>${value.info?.provider?'Review image detail and page appearance in the exported PDF.':(compression.recompressed?compression.recompressed+(compression.recompressed===1?' image':' images')+' compressed. ':'')+'Text and drawings are unchanged.'}</p>${compression.savedBytes?'':'<p>This document may already be optimised or use unsupported image encodings. Your original is available below.</p>'}</section>`:'';
     const warning=value.info?.warning?`<p class="df2-review-warning" role="status">${esc(String(value.info.warning))}</p>`:'';
     this.root.innerHTML=this.header()+`<main id="df2-main" class="df2-result">${this.crumbs()}${this.progress()}
       <div class="df2-result-card"><span class="df2-result-check ${this.review?.kind==='pipeline'?'df2-result-queue':''}" aria-hidden="true">${this.review?.kind==='pipeline'?'≡':'✓'}</span><p class="df2-overline">${this.review?.kind==='pipeline'?'QUEUE FINISHED':'DOCUMENT READY'}</p>
@@ -1307,9 +1305,10 @@ class DocFlowV2 {
       const start=target.selectionStart??target.value.length;
       this.search=target.value;
       const catalog=this.root.querySelector<HTMLElement>('.df2-toolgrid'),status=this.root.querySelector<HTMLElement>('.df2-catalog-status');
-      const matches=v2Tools.filter(tool=>(this.filter==='all'||this.filter===tool.category)&&[tool.name,tool.description,tool.category].some(v=>v.toLowerCase().includes(this.search.toLowerCase())));
+      const matches=this.matchingTools(),empty=this.root.querySelector<HTMLElement>('[data-no-tools]');
       if(catalog)catalog.innerHTML=matches.map(tool=>this.card(tool)).join('');
-      if(status)status.textContent=matches.length+' matching tools';
+      if(status)status.textContent=matches.length+(matches.length===1?' matching tool':' matching tools');
+      if(empty){empty.hidden=matches.length>0;empty.textContent=noToolMessage(this.search);}
       target.setSelectionRange(start,start);
       return;
     }
@@ -1329,7 +1328,7 @@ class DocFlowV2 {
     const creating=this.root.querySelector<HTMLSelectElement>('[name=formTask]')?.value==='create';
     this.formFiller?.setActive(!creating);this.formBuilder?.setActive(creating);
     for(const [selector,hidden] of [['[data-form-fill-options]',creating],['[data-form-create-note]',!creating]] as const){const node=this.root.querySelector<HTMLElement>(selector);if(node)node.hidden=hidden;}
-    const run=this.root.querySelector<HTMLButtonElement>('[data-run]');if(run)run.firstChild!.textContent=creating?'Add fields to PDF ':'Save filled PDF ';
+    const run=this.root.querySelector<HTMLButtonElement>('[data-run]');if(run)run.firstChild!.textContent=creating?'Add fields to PDF ':getTool('forms')!.action+' ';
   }
   private syncPageSelection():void {
     const input=this.root.querySelector<HTMLInputElement>('[data-options] [name=pages]');

@@ -75,3 +75,13 @@ Repair now verifies every page of the qpdf rewrite with PDF.js before showing a 
 - **Release identity:** the package version is 2.0.0 and the header no longer says preview.
 
 Still open before publication: physical iPhone and Android checks, a manual keyboard and screen-reader pass, the 30-attempt user protocol, and Cloud Sync with a real account in two browsers. Server processing stays disabled for users.
+
+## 21 December 2026 — first review after the 2.0 release
+
+- **Compression:** Compress PDF (formerly Optimize PDF) now handles JPEG images with ICC or CalRGB colour profiles and keeps the profile attached. Grey JPEGs are included, and grey profiles are converted only when their tone curve matches sRGB. Photo-like images stored losslessly (Flate, with or without PNG/TIFF predictors) are re-encoded as JPEG, while flat artwork is left alone. Streams saved without any compression are packed losslessly. EXIF rotation and embedded JPEG profiles are removed before decoding, because PDF viewers ignore them. Masks, stencils, colour keys, CMYK, Indexed, Decode arrays and images used as masks are never touched. On six test files the result was 56–97% smaller. Rendered pages differed by at most 2.5 of 255 on average, with colour shifts of 0.1 or less.
+- **Home page:** removed the leftover preview footer and tool count.
+- **Search:** plain words in English and German ("make smaller", "fillable", "unterschreiben") find the right tool. A tool named after every typed word wins. A search for Word, Excel or PowerPoint says that conversion is not available yet.
+- **Phones:** the signature pad uses the full panel width and is about twice as tall, and the placed signature keeps the drawing's shape. Merge, workflow and batch cards show full-size move and remove buttons.
+- **Edit PDF:** changing existing text or images is the first action in the panel.
+- **Readability:** interface text is at least 12 px. Twenty-four light greys now pass 4.5:1 contrast.
+- **Buttons:** every main button names its result ("Merge PDFs", "Save edited PDF") instead of "Run …".
