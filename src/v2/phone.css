@@ -5,8 +5,8 @@
 .df2-toolicon .df2-svg{font-size:23px}.df2-toolicon-large .df2-svg{font-size:34px}
 .df2-plan-controls .df2-svg{font-size:16px;margin:auto}
 .df2-nav{gap:clamp(14px,1.9vw,26px)}.df2-nav a{white-space:nowrap}
-@media (min-width:741px) and (max-width:1180px){.df2-version{display:none}.df2-header-inside{padding:0 22px;gap:20px}.df2-nav{gap:15px}}
-@media (min-width:741px) and (max-width:870px){.df2-nav a:first-child{display:none}}
+@media (min-width:741px) and (max-width:1180px){.df2-version{display:none}.df2-header-inside{padding:0 22px;gap:20px}.df2-nav{gap:15px;min-width:0;overflow-x:auto;scrollbar-width:none}.df2-nav a{flex:0 0 auto}}
+@media (min-width:741px) and (max-width:960px){.df2-header-inside{padding:0 16px;gap:14px}.df2-brand{font-size:21px;gap:8px}.df2-nav{gap:12px;min-width:0;overflow-x:auto;scrollbar-width:none}.df2-nav a{flex:0 0 auto;font-size:12px}.df2-nav a:first-child{display:none}}
 .ph-only,.ph-bar,.ph-tabs,.ph-toolbar,.ph-props,.ph-add,.ph-home,.ph-more,.ph-row,.ph-grip,.df2-run-short,.df2-edit-handles{display:none}
 .df2-organizing .df2-plan-controls{gap:3px}.df2-organizing .df2-plan-controls button{flex:1 1 0;width:auto;min-width:0}
 .df2-plan-page canvas{transition:transform .18s}

@@ -14,7 +14,7 @@ test('the five main tools come first in the header, on the home page and in the 
   await expect(page.getByRole('navigation',{name:'Main navigation'}).getByRole('link')).toHaveText(['All tools',...main]);
   await expect(page.getByLabel('Popular PDF tools').getByRole('link')).toHaveText(main);
   expect((await page.locator('.df2-toolcard .df2-toolname').allTextContents()).slice(0,5)).toEqual(main);
-  for(const width of [760,1000,1360]){await page.setViewportSize({width,height:800});expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0);}
+  for(const width of [741,760,870,1000,1360]){await page.setViewportSize({width,height:800});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),{message:'page fits '+width+' pixels'}).toBeLessThanOrEqual(0);}
   await page.setViewportSize({width:390,height:844});
   await expect(page.getByRole('navigation',{name:'Main tools'}).getByRole('link')).toHaveText(main);
 });
@@ -29,6 +29,8 @@ test('a phone opens a document from Home, edits it, saves it and finds both unde
   const add=bar(page).getByRole('button',{name:'Add text'});await expect(page.locator('[data-run]')).toBeEnabled();await add.click();
   const paper=(await page.locator('[data-page-canvas]').boundingBox())!;await page.mouse.click(paper.x+80,paper.y+300);
   await page.getByRole('textbox',{name:'Text',exact:true}).fill('Typed on a phone');
+  // Letting go of the page or of a corner must not end the selection.
+  await page.locator('[data-page-canvas]').evaluate(canvas=>canvas.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1})));await expect(page.locator('[data-resize=se]')).toBeVisible();
   const before=(await page.locator('.df2-edit-text').boundingBox())!;
   const corner=(await page.locator('[data-resize=se]').boundingBox())!;await page.mouse.move(corner.x+22,corner.y+22);await page.mouse.down();await page.mouse.move(corner.x+62,corner.y+42,{steps:4});await page.mouse.up();
   expect((await page.locator('.df2-edit-text').boundingBox())!.width).toBeGreaterThan(before.width+25);

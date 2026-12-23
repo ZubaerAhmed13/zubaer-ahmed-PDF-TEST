@@ -239,10 +239,13 @@ class DocFlowV2 {
   private phonePages:PhonePages|null=null;
   private phoneCleanup:(()=>void)[]=[];
   private stageWidth=0;
+  private pressedPage=false;
 
   constructor(private readonly root:HTMLDivElement){
     configureWorkProtection(()=>({busy:this.busy||this.nativePreviewBusy||this.editor?.nativeBusy===true||this.serverProcessing?.held===true||this.handoffCheck!==null,hasWork:this.hasWork()}),()=>{++this.processingGeneration;this.cancel();this.serverProcessing?.dispose();this.serverProcessing=null;this.files=[];this.recents.clear();this.viewerFile=null;this.revisions.clear();this.resetDraft();void this.freePreview();});
     window.addEventListener('hashchange',()=>void this.navigate());
+    // A click can land on the page after placing, moving or resizing an item, so remember where the press began.
+    this.root.addEventListener('pointerdown',event=>{this.pressedPage=event.target instanceof Element&&event.target.matches('[data-page-canvas],.df2-canvas-paper,.df2-page-stage');},true);
     this.root.addEventListener('click',event=>void this.click(event));
     this.root.addEventListener('input',event=>{this.onInput(event);this.invalidateOcrPreview(event);});
     this.root.addEventListener('change',event=>{this.invalidateResult();this.invalidateOcrPreview(event);});
@@ -1631,7 +1634,7 @@ class DocFlowV2 {
     if(target.closest('.df2-output'))this.resultSaved=true;
     const phone=isPhone(),editor=this.editor;
     if(phone&&this.stage==='work'&&target.closest('[data-source-select]')&&!target.closest('.df2-source-list')){editor?.deselect();this.openPanel('source');return true;}
-    if(phone&&editor&&target.matches('[data-page-canvas],.df2-canvas-paper,.df2-page-stage')){editor.deselect();if(this.root.querySelector('[data-options-pane][data-sheet]'))this.closeOptions();return true;}
+    if(phone&&editor&&this.pressedPage&&target.matches('[data-page-canvas],.df2-canvas-paper,.df2-page-stage')){editor.deselect();if(this.root.querySelector('[data-options-pane][data-sheet]'))this.closeOptions();return true;}
     const action=target.closest<HTMLElement>('[data-ph-do]')?.dataset.phDo;if(!action)return false;
     const file=this.files[0];if(!file)return true;
     if(action==='menu'){this.workMenu();return true;}
