@@ -127,8 +127,8 @@ test('a longer paragraph rearranges its lines and moves the text, line and link 
   await field.fill(text.replace('this spring,','this spring and a small pond with a wooden bridge, two benches in the shade and a place for the bicycles of all visitors,'));
   const link=page.getByRole('button',{name:/Select existing text: Read the full plan/}),before=(await link.boundingBox())!;
   await page.getByRole('button',{name:'Apply change'}).click();await expect(page.locator('[data-source-status]')).toContainText('Source change applied');
-  await expect.poll(async()=>(await link.boundingBox())!.y-before.y).toBeGreaterThan(10);
-  const result=await lines(await outputBytes(page)),start=result.rows.findIndex(row=>row.text.startsWith('The garden')),end=result.rows.findIndex(row=>row.text.startsWith('Read the full')),body=result.rows.slice(start,end);
+  await expect.poll(async()=>((await link.boundingBox())?.y??0)-before.y).toBeGreaterThan(10);
+  await expect(page.locator('[data-native-preview-status]')).toHaveText('Source changes previewed');const result=await lines(await outputBytes(page)),start=result.rows.findIndex(row=>row.text.startsWith('The garden')),end=result.rows.findIndex(row=>row.text.startsWith('Read the full')),body=result.rows.slice(start,end);
   expect(body.length).toBe(5);for(const row of body){expect(row.x).toBeCloseTo(50,0);expect(row.right).toBeLessThan(400);}
   expect(body.map(row=>row.text).join(' ').replace(/ +/g,' ')).toContain('two benches in the shade and a place for the bicycles of all visitors, and every family');
   const moved=530-result.rows[end]!.y;expect(moved).toBeGreaterThan(15);expect(body.at(-1)!.y-result.rows[end]!.y).toBeGreaterThanOrEqual(16);expect(result.links[0]![1]).toBeCloseTo(526-moved,0);
@@ -138,10 +138,10 @@ test('size, colour and alignment change a whole paragraph, and undo brings the o
   await page.goto(base+'#/tools/edit-pdf');await page.locator('[data-file-input]').setInputFiles({name:'garden.pdf',mimeType:'application/pdf',buffer:await article()});await page.locator('[data-source-toggle]').click();
   const outline=page.getByRole('button',{name:/Select existing text: Garden plan/});await outline.click();const before=(await outline.boundingBox())!;
   await expect(page.getByLabel('Size (pt)')).toHaveValue('20');await page.getByLabel('Size (pt)').fill('30');await page.getByLabel('Text colour').fill('#c02020');await page.getByRole('button',{name:'Apply change'}).click();
-  await expect(page.locator('[data-source-status]')).toContainText('Source change applied');await expect.poll(async()=>(await outline.boundingBox())!.width/before.width).toBeGreaterThan(1.4);
+  await expect(page.locator('[data-source-status]')).toContainText('Source change applied');await expect.poll(async()=>((await outline.boundingBox())?.width??0)/before.width).toBeGreaterThan(1.4);
   await expect(page.getByLabel('Size (pt)')).toHaveValue('30');
-  await page.locator('[data-editor-undo]').click();await expect.poll(async()=>Math.abs((await outline.boundingBox())!.width-before.width)).toBeLessThan(2);await expect(page.getByLabel('Size (pt)')).toHaveValue('20');
-  await page.locator('[data-editor-redo]').click();await expect.poll(async()=>(await outline.boundingBox())!.width/before.width).toBeGreaterThan(1.4);
-  await page.getByRole('button',{name:'Remove this text'}).click();await expect(page.locator('.df2-native-overlay [data-source-select]')).toHaveCount(3);
+  await page.locator('[data-editor-undo]').click();await expect.poll(async()=>Math.abs(((await outline.boundingBox())?.width??0)-before.width)).toBeLessThan(2);await expect(page.getByLabel('Size (pt)')).toHaveValue('20');
+  await page.locator('[data-editor-redo]').click();await expect.poll(async()=>((await outline.boundingBox())?.width??0)/before.width).toBeGreaterThan(1.4);
+  await page.getByRole('button',{name:'Remove this text'}).click();await expect(page.locator('.df2-native-overlay [data-source-select]')).toHaveCount(3);await expect(page.locator('[data-source-status]')).toContainText('Source change applied');await expect(page.locator('[data-native-preview-status]')).toHaveText('Source changes previewed');await expect(page.getByRole('region',{name:'Existing PDF content'})).toHaveAttribute('aria-busy','false');
   const rows=(await lines(await outputBytes(page))).rows;expect(rows.some(row=>row.text.includes('Garden plan'))).toBe(false);expect(rows.length).toBe(5);
 });
