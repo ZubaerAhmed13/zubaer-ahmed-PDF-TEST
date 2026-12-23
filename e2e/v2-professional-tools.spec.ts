@@ -101,3 +101,11 @@ test('redaction marks every match of a word and removes it from the result',asyn
   await page.getByRole('button',{name:'Undo area change'}).click();await expect(page.locator('[data-redact-count]')).toContainText('0 areas');await page.getByRole('button',{name:'Redo area change'}).click();await audit(page);
   await page.locator('[name=confirmRasterization]').check();const saved=await result(page);expect(saved.includes('garden')).toBe(false);expect((await PDFDocument.load(saved)).getPageCount()).toBe(2);
 });
+test('an item added straight after turning the page lands on the new page and stays selected',async({page})=>{
+  await page.setViewportSize({width:1360,height:850});await open(page,'annotate',2);await expect(page.locator('[data-run]')).toBeEnabled();
+  // Both presses happen before the next page has been drawn.
+  await page.evaluate(()=>{document.querySelector<HTMLElement>('[data-page-next]')!.click();document.querySelector<HTMLElement>('[data-ph-do="add:comment"]')!.click();});
+  await expect(page.locator('[data-render-status]')).toHaveText('Page 2 of 2');await expect(page.locator('textarea[name=editorText]')).toBeVisible();
+  await page.locator('textarea[name=editorText]').fill('On page two');await page.locator('textarea[name=editorText]').blur();
+  const saved=await result(page);expect(await annotations(saved,0)).toHaveLength(0);expect(await annotations(saved,1)).toHaveLength(1);
+});

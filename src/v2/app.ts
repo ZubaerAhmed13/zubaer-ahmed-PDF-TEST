@@ -932,6 +932,8 @@ class DocFlowV2 {
     this.reader?.clear();
     this.formFiller?.clearPage();this.formBuilder?.clearPage();
     this.redaction?.clearPage();
+    // Items added while the next page is still being drawn belong to that page.
+    if(selectedPage!==this.currentPage)this.editor?.show(selectedPage);
     this.currentPage=selectedPage;
     const pageInput=this.root.querySelector<HTMLInputElement>('[name=readerPage]');if(pageInput)pageInput.value=String(selectedPage);
     const label=this.root.querySelector<HTMLElement>('[data-page-label]');
