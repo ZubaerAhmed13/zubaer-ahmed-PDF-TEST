@@ -26,7 +26,7 @@ async function exportFiles(page:import('@playwright/test').Page){
 }
 test('PDF to Images produces actual per-page PNG images, not a mock ZIP',async({page})=>{
   await page.goto(url);
-  await page.locator('[data-file-input]').setInputFiles(await sample());
+  await page.locator('[data-file-input]').setInputFiles(await sample());await page.locator('select[name=format]').selectOption('png');
   await expect(page.locator('.df2-thumb[data-page]')).toHaveCount(2);
   const files=await exportFiles(page);
   expect(files.map(x=>x.name)).toEqual(['page-001.png','page-002.png']);
@@ -39,7 +39,7 @@ test('PDF to Images produces actual per-page PNG images, not a mock ZIP',async({
 
 test('selects individual pages or ranges and preserves their source numbers in the ZIP', async ({ page }) => {
   await page.goto(url);
-  await page.locator('[data-file-input]').setInputFiles(await sample(4));
+  await page.locator('[data-file-input]').setInputFiles(await sample(4));await page.locator('select[name=format]').selectOption('png');
   await expect(page.locator('.df2-thumb[data-page]')).toHaveCount(4);
   const selection = page.getByLabel('Pages to export', { exact: true });
   await expect(selection).toBeVisible();

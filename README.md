@@ -21,8 +21,10 @@ Earlier releases: [A1.1 native highlights](docs/A1_1_RELEASE.md), [R7 product fi
 
 ## Tools
 - View, merge, split, remove/extract/organise/rotate and crop pages.
-- Numbering, text/image watermarks, baked-in annotations, drawn/typed visual signatures.
-- Create PDF from photos and images, Export PDF as images or text, and decoded embedded-image extraction.
+- Reading with search, bookmarks, links, comments list, text selection, night mode and printing.
+- Comments saved as standard PDF annotations (highlight, underline, strike out, drawing, lines, shapes, notes, stamps), and Fill & Sign with marks, date and drawn, typed or photographed signatures.
+- Numbering with position and Bates numbers, text/image watermarks, password protection with permissions.
+- Create PDF from photos and images; Export PDF as Word, Excel, PowerPoint, images or text; decoded embedded-image extraction.
 - Supported visual AcroForm editing and flattening.
 - Selectable-text search/export, English/German OCR, text/pixel PDF comparison.
 - Document properties, local AES-256 protection/unlocking, selective JPEG optimisation.

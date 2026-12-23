@@ -96,3 +96,16 @@ Still open before publication: physical iPhone and Android checks, a manual keyb
 - **Leaving a document:** a document that was only read closes without a warning on phones. Unsaved edits still ask first. Protect PDF and Permanent redaction remove the source from Recent.
 - **Design basis:** the structure follows how Adobe documents its mobile app (tabs, document bar, tool bar, sheets). DocFlow keeps its own name, logo, icons and colours.
 - **Not checked:** physical iPhone and Android devices, including the on-screen keyboard, camera and share sheet.
+
+## 23 December 2026 — professional tools
+
+- **Viewer:** continuous reading on computers as well as phones, find in document with every match marked, links, bookmarks, a list of comments, go to page, night mode and printing (up to 300 pages). Selected text can be copied, highlighted, underlined or struck out. Tools open on the page that was being read.
+- **Comment** (formerly Annotate PDF): highlight, underline and strike out follow the words of the page; freehand drawing, line, arrow, oval, rectangle, note and stamps. All are written as standard annotations with their own appearance, read back for editing, and checked with Poppler on pages turned by 0, 90, 180 and 270 degrees. Comments from other programs that cannot be redrawn faithfully stay unchanged. The former option to print one note on many pages remains in Workflow only.
+- **Fill & Sign** (formerly Visual signature): text, checkmark, cross, dot, date, shapes, signature and initials, drawn, typed or from a photo. These become part of the page. They are visible marks, not certificate signatures.
+- **Export PDF:** Word (.docx), Excel (.xlsx) and PowerPoint (.pptx), up to 200 pages (300 for Excel). Word keeps headings, lists, tables, links, colours, pictures and columns as far as they can be worked out from the page. Excel stores clear amounts as numbers and never as formulas. PowerPoint keeps the graphics as a background with editable text on top. The files were opened in LibreOffice, not in Microsoft Office. Complex layouts, joined table cells and formulas need checking by hand, and scans need OCR first.
+- **Organize:** insert pages from another PDF, add blank pages, extract a selection; several pages can be marked on computers too.
+- **Protect PDF:** optional limits for printing, changes and copying with a separate permissions password.
+- **Page numbers:** six positions and Bates numbers. Numbers stand upright on turned pages.
+- **Redaction:** finds a word and marks each match. Up to 500 areas.
+- **Not included:** sending documents to other people for signature, certificate signatures, AI answers, and creating PDFs from Office files in the public version. They need accounts, certificates or a server.
+- **Not checked:** physical phones, Microsoft Office, and Adobe Acrobat itself.

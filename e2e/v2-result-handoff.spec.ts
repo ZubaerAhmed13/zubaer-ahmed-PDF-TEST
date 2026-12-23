@@ -35,8 +35,10 @@ test('one import survives organize, annotate, page numbering and exact revision 
   await run.click();
   const organized = await downloadBytes(page, result);
   await handoff('annotate');
-  await page.getByLabel('Note text').fill('Review checkpoint');
-  await page.getByLabel('Pages (blank means all)', { exact: true }).fill('1');
+  await expect(run).toBeEnabled();
+  await page.getByRole('toolbar', { name: 'Document tools' }).getByRole('button', { name: 'Note' }).press('Enter');
+  await page.locator('textarea[name=editorText]').fill('Review checkpoint');
+  await page.locator('textarea[name=editorText]').blur();
   await run.click();
   const annotated = await downloadBytes(page, result);
   await handoff('page-numbers');
@@ -51,11 +53,12 @@ test('one import survives organize, annotate, page numbering and exact revision 
     const pageText = async (number: number) => (await (await reader.getPage(number)).getTextContent()).items.map(item => 'str' in item ? item.str : '').join(' ');
     const first = await pageText(1), second = await pageText(2);
     expect(first).toContain('Second source page');
-    expect(first).toContain('Review checkpoint');
+    const notes = async (number: number) => (await (await reader.getPage(number)).getAnnotations()).map(item => item.contentsObj?.str);
+    expect(await notes(1)).toContain('Review checkpoint');
+    expect(await notes(2)).not.toContain('Review checkpoint');
     expect(first).toContain('Page 1');
     expect(second).toContain('First source page');
     expect(second).toContain('Page 2');
-    expect(second).not.toContain('Review checkpoint');
   } finally { await reader.destroy(); }
 
   const previous = page.getByRole('button', { name: /Previous revision/ });

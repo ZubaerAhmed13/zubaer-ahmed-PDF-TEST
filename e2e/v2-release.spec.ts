@@ -114,7 +114,13 @@ test('one import can organize, annotate and number, with exact previous and next
   await page.locator('[data-run]').click();
   const organized = await download(page);
   await openResultIn(page, 'annotate');
-  await page.getByLabel('Note text').fill('Verified note');
+  for (const next of [false, true]) {
+    if (next) await page.locator('[data-page-next]').click();
+    await expect(page.locator('[data-run]')).toBeEnabled();
+    await page.getByRole('toolbar', { name: 'Document tools' }).getByRole('button', { name: 'Note' }).press('Enter');
+    await page.locator('textarea[name=editorText]').fill('Verified note');
+    await page.locator('textarea[name=editorText]').blur();
+  }
   await page.locator('[data-run]').click();
   const annotated = await download(page);
   await openResultIn(page, 'page-numbers');
@@ -132,7 +138,7 @@ test('one import can organize, annotate and number, with exact previous and next
       const result = await opened.getPage(index + 1);
       const text = (await result.getTextContent()).items.map(item => 'str' in item ? item.str : '').join(' ');
       expect(text).toContain(label);
-      expect(text).toContain('Verified note');
+      expect((await result.getAnnotations()).map(item => item.contentsObj?.str)).toContain('Verified note');
       expect(text).toContain('Page ' + (index + 7) + ' of 2');
     }
   } finally { await opened.destroy(); }

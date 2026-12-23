@@ -29,6 +29,8 @@ Optional document sessions hold the starting PDF, working revisions, page select
 
 The phone home screen lists documents opened or created in the current tab under Recent, with a small first-page picture. This list is kept in memory only and is empty after the tab closes or reloads. After Protect PDF or Permanent redaction, the source document is removed from it.
 
+Signatures, initials and pictures of signatures stay in memory for the current visit only. Export to Word, Excel and PowerPoint, search, comments and printing also run on the device. Two display choices, page display and night mode, are kept in localStorage.
+
 ## System export
 
 Save / share passes the generated file to the device sharing interface only after an explicit user click and browser capability checks. The user chooses its destination, which may be a third-party application or service. Cancelling leaves the local download available. This is separate from optional preference sync. Offline setup requests download application assets from the same host and can request persistent browser storage; storage remains evictable and export remains necessary for documents.

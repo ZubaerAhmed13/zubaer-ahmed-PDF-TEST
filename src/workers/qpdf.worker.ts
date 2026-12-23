@@ -137,14 +137,20 @@ async function createJob(file: InputFile): Promise<{
 
 async function run(request: QpdfRequest): Promise<OperationResult> {
   ensurePdf(request.file);
-  validatePassword(request.password, request.operation);
+  const limits = request.operation === 'protect' ? request.restrictions : undefined;
+  if (limits) {
+    validatePassword(limits.ownerPassword, 'protect');
+    if (limits.ownerPassword === request.password) throw codedError('INVALID_PASSWORD_FORMAT', 'The permissions password must differ from the password for opening.');
+  }
+  // With a permissions password alone, the PDF opens for everyone but stays limited.
+  if (!limits || request.password) validatePassword(request.password, request.operation);
   progress(request.requestId, 'preparing', 8, 'Loading local qpdf 12.3.2 engine');
   const job = await createJob(request.file);
   progress(request.requestId, 'processing', 28, request.operation === 'protect' ? 'Encrypting PDF with AES-256' : request.operation === 'repair' ? 'Checking and rewriting damaged PDF structure' : 'Validating password and decrypting PDF');
 
   const outputPath = '/job/output.pdf';
   const execResult = request.operation === 'protect'
-    ? job.exec(['--encrypt', request.password, ownerPassword(), '256', '--', job.inputPath, outputPath])
+    ? job.exec(['--encrypt', request.password, limits?.ownerPassword ?? ownerPassword(), '256', ...(limits ? [`--print=${limits.print}`, `--modify=${limits.edit}`, `--extract=${limits.copy ? 'y' : 'n'}`] : []), '--', job.inputPath, outputPath])
     : request.operation === 'repair'
       ? job.exec(['--object-streams=generate', '--stream-data=preserve', job.inputPath, outputPath])
       : job.exec([`--password=${request.password}`, '--decrypt', job.inputPath, outputPath]);

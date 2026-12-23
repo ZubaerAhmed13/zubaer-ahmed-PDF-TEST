@@ -11,8 +11,8 @@ const everyday:Record<string,string>={
   organize:'organise organize reorder order rearrange sort move duplicate pages seiten ordnen sortieren',
   rotate:'rotate turn sideways upside orientation drehen',
   'edit-pdf':'edit change text write type replace correct typo highlight add image picture bearbeiten ändern',
-  annotate:'comment note highlight mark annotate kommentieren markieren',
-  'sign-visual':'sign signature autograph initials unterschreiben unterschrift signieren',
+  annotate:'comment note highlight mark annotate underline strikethrough draw pen stamp arrow markup kommentieren markieren',
+  'sign-visual':'fill sign signature autograph initials checkmark tick cross date unterschreiben unterschrift signieren',
   forms:'form fill fillable fields checkbox dropdown create formular ausfüllen',
   watermark:'watermark stamp logo draft confidential wasserzeichen',
   'page-numbers':'number numbering page numbers footer seitenzahlen',
@@ -36,16 +36,18 @@ const everyday:Record<string,string>={
 };
 const words=(text:string)=>text.toLowerCase().match(/[\p{L}\p{N}]+/gu)??[];
 /** Names used before December 2026 still find the same tools. */
-const formerNames:Record<string,string>={merge:'merge pdf','images-to-pdf':'images to pdf','pdf-to-images':'pdf to images'};
+const formerNames:Record<string,string>={merge:'merge pdf','images-to-pdf':'images to pdf','pdf-to-images':'pdf to images',annotate:'annotate pdf','sign-visual':'visual signature'};
 const nameWords=(tool:V2Tool)=>words(tool.name+' '+(formerNames[tool.id]??''));
 const ignored=new Set('a an and can do document file files for from how i in into is it make me my of on or pdf pdfs please the this to want with you ein eine der die das und für mein meine'.split(' '));
 const keywords=new Map(tools.map(tool=>[tool.id,words(tool.keywords.join(' '))]));
 
 const wantsOffice=(query:string)=>words(query).some(word=>/^(word|docx?|excel|xlsx?|powerpoint|pptx?|office)$/.test(word));
 
+const officeToPdf=(query:string)=>/(word|docx?|excel|xlsx?|powerpoint|pptx?|office)\W+(to|in|as|zu|nach|into)\W+(a\W+)?pdf/i.test(query);
 /** Ranks tools by how many typed words they match at the start of a word: names first, then everyday words, then descriptions. */
 export function findTools(list:readonly V2Tool[],query:string):V2Tool[]{
-  if(wantsOffice(query)&&!list.some(tool=>tool.id==='office-to-pdf'))return [];
+  // Export PDF writes Word, Excel and PowerPoint files; the other direction needs the optional server.
+  if(wantsOffice(query)&&!list.some(tool=>tool.id==='office-to-pdf'))return officeToPdf(query)?[]:list.filter(tool=>tool.id==='pdf-to-images');
   const typed=words(query),terms=typed.filter(word=>!ignored.has(word));
   if(!terms.length)return typed.length&&!typed.some(word=>word.startsWith('pdf'))?list.filter(tool=>typed.every(word=>nameWords(tool).some(item=>item.startsWith(word)))):[...list];
   const scored=list.map((tool,index)=>{
@@ -59,5 +61,5 @@ export function findTools(list:readonly V2Tool[],query:string):V2Tool[]{
   return (named.length?named:scored.filter(item=>item.hits===best)).sort((a,b)=>b.score-a.score||a.index-b.index).map(item=>item.tool);
 }
 export function noToolMessage(query:string):string{
-  return wantsOffice(query)?'Word, Excel and PowerPoint conversion is not available yet.':'No tool matches that. Try a word like merge, sign or smaller.';
+  return wantsOffice(query)?'Creating a PDF from Word, Excel or PowerPoint is not available yet. Export PDF makes these files from a PDF.':'No tool matches that. Try a word like merge, sign or smaller.';
 }

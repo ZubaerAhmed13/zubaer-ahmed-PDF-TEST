@@ -10,10 +10,10 @@ export class V2Redaction {
   private page=1;
   private drag:{x:number;y:number;pointer:number;page:number}|null=null;
   private disposed=false;
-  constructor(private canvas:HTMLCanvasElement,paper:HTMLElement,host:HTMLElement,private pages:number,private draft:RedactionDraft,private changed:()=>void,private jump:(page:number)=>void,private busy:()=>boolean){
+  constructor(private canvas:HTMLCanvasElement,paper:HTMLElement,host:HTMLElement,private pages:number,private draft:RedactionDraft,private changed:()=>void,private jump:(page:number)=>void,private busy:()=>boolean,private find:(query:string)=>Promise<RedactionRect[]>=async()=>[]){
     this.overlay.className='df2-redact-layer';this.overlay.dataset.redactLayer='';this.overlay.setAttribute('aria-hidden','true');paper.append(this.overlay);
     this.panel.className='df2-redact-panel';this.panel.setAttribute('aria-label','Redaction areas');
-    this.panel.innerHTML=`<h2>Redaction areas</h2><p>Drag across the page or add an area using percentages. Turn drawing off to pan the document.</p><button type="button" data-redact-drawing>Drawing on</button><div class="df2-redact-coordinates">${[['redactX','Left (%)','10'],['redactY','Top (%)','20'],['redactWidth','Width (%)','60'],['redactHeight','Height (%)','15']].map(([name,title,value])=>`<label>${title}<input type="number" name="${name}" value="${value}" min="0" max="100" step="0.5"></label>`).join('')}</div><button type="button" data-redact-add>Add area</button><div class="df2-redact-actions"><button type="button" data-redact-undo aria-label="Undo area change">Undo</button><button type="button" data-redact-redo aria-label="Redo area change">Redo</button></div><p data-redact-count role="status"></p><p data-redact-error role="status" aria-live="polite"></p><div data-redact-list></div>`;
+    this.panel.innerHTML=`<h2>Redaction areas</h2><p>Drag across the page or add an area using percentages. Turn drawing off to pan the document.</p><div class="df2-redact-find"><label>Find text to redact<input type="search" name="redactFind" maxlength="150" autocomplete="off" data-private-option></label><button type="button" data-redact-find>Mark every match</button></div><button type="button" data-redact-drawing>Drawing on</button><div class="df2-redact-coordinates">${[['redactX','Left (%)','10'],['redactY','Top (%)','20'],['redactWidth','Width (%)','60'],['redactHeight','Height (%)','15']].map(([name,title,value])=>`<label>${title}<input type="number" name="${name}" value="${value}" min="0" max="100" step="0.5"></label>`).join('')}</div><button type="button" data-redact-add>Add area</button><div class="df2-redact-actions"><button type="button" data-redact-undo aria-label="Undo area change">Undo</button><button type="button" data-redact-redo aria-label="Redo area change">Redo</button></div><p data-redact-count role="status"></p><p data-redact-error role="status" aria-live="polite"></p><div data-redact-list></div>`;
     host.append(this.panel);this.panel.addEventListener('click',this.click);
     this.overlay.addEventListener('pointerdown',this.down);this.overlay.addEventListener('pointermove',this.move);this.overlay.addEventListener('pointerup',this.up);this.overlay.addEventListener('pointercancel',this.cancelDrag);
     this.canvas.addEventListener('docflow-page-rendered',this.rendered);this.rendered();
@@ -38,8 +38,20 @@ export class V2Redaction {
     try{validateRedactions(marks,this.pages);}catch(error){if(marks.length){this.error(error instanceof Error?error.message:'Invalid redaction area.');this.paintMasks();return;}}
     this.draft.past.push(copy(this.draft.marks));if(this.draft.past.length>50)this.draft.past.shift();this.draft.marks=copy(marks);this.draft.future=[];this.error('');this.changed();this.paint();
   }
+  /** Marks each place where the text appears, as one step that can be undone. */
+  private async markText():Promise<void>{
+    const query=this.panel.querySelector<HTMLInputElement>('[name=redactFind]')!.value.trim();if(!query){this.error('Enter the text to find.');return;}
+    this.error('Searching…');
+    let found:RedactionRect[];try{found=await this.find(query);}catch{this.error('The text could not be searched.');return;}
+    if(this.disposed||this.busy())return;
+    const fresh=found.filter(area=>!this.draft.marks.some(mark=>mark.page===area.page&&Math.abs(mark.x-area.x)<.002&&Math.abs(mark.y-area.y)<.002&&Math.abs(mark.width-area.width)<.002));
+    if(!fresh.length){this.error(found.length?'Every match is already marked.':'No matches in readable text. Text inside pictures and scans is not found, so check those pages yourself.');return;}
+    const before=this.draft.marks.length;this.commit([...this.draft.marks,...fresh]);
+    if(this.draft.marks.length>before)this.error(fresh.length+(fresh.length===1?' area':' areas')+' marked. Check every page before you apply them: text in pictures is not found.');
+  }
   private click=(event:Event):void=>{
     const target=event.target instanceof Element?event.target.closest<HTMLElement>('button'):null;if(!target||this.busy()||this.panel.inert)return;
+    if(target.hasAttribute('data-redact-find')){void this.markText();return;}
     if(target.hasAttribute('data-redact-add')){
       const number=(name:string)=>this.panel.querySelector<HTMLInputElement>(`[name=${name}]`)!.valueAsNumber/100;
       this.commit([...this.draft.marks,{page:this.page,x:number('redactX'),y:number('redactY'),width:number('redactWidth'),height:number('redactHeight')}]);

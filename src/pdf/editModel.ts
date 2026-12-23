@@ -12,16 +12,29 @@ export interface Rect {
   width: number;
   height: number;
 }
+/** Comments and drawings that other PDF apps recognise as annotations. */
+export const markupKinds = ["underline", "strikeout", "ink", "line", "arrow", "ellipse", "outline", "stamp"] as const;
+/** Fill & Sign marks become part of the page when saved. */
+export const fillKinds = ["check", "cross", "dot"] as const;
+export type MarkupKind = (typeof markupKinds)[number];
+export type FillKind = (typeof fillKinds)[number];
+export const isMarkup = (kind: string): kind is MarkupKind => (markupKinds as readonly string[]).includes(kind);
+export const isFillMark = (kind: string): kind is FillKind => (fillKinds as readonly string[]).includes(kind);
+/** For these kinds `size` is the line width instead of a font size. */
+export const isStroke = (kind: string): boolean => ["ink", "line", "arrow", "ellipse", "outline"].includes(kind);
 export interface EditObject extends Rect {
   id: string;
   page: number;
-  kind: "text" | "rectangle" | "highlight" | "native-highlight" | "image" | "signature" | "comment";
+  kind: "text" | "rectangle" | "highlight" | "native-highlight" | "image" | "signature" | "comment" | MarkupKind | FillKind;
   text?: string;
   color: string;
   size: number;
   data?: string;
   originalId?: string;
   opacity?: number;
+  /** Fractions of the box, so moving and resizing need no recalculation: marked lines of text
+   * as [x, y, width, height], or drawn strokes as [x, y, x, y, …]. */
+  parts?: number[][];
 }
 export interface EditPlan {
   source?: import('./nativeModel').NativeEditPlan;

@@ -17,7 +17,7 @@ describe('permanent raster redaction input security', () => {
     expect(() => validateRedactions([{page:1,x:.9,y:.2,width:.5,height:.1}],2)).toThrow();
     expect(() => validateRedactions([{page:1,x:NaN,y:0,width:.3,height:.3}],2)).toThrow();
     expect(() => validateRedactions([{page:1,x:0,y:0,width:.001,height:.3}],2)).toThrow();
-    expect(() => validateRedactions(Array.from({length:121}, () => ({page:1,x:0,y:0,width:1,height:1})),2)).toThrow();
+    expect(() => validateRedactions(Array.from({length:501}, () => ({page:1,x:0,y:0,width:1,height:1})),2)).toThrow();
   });
   it('accepts distinct-page masks and bounds high resolution image buffers', () => {
     expect(validateRedactions([{page:1,x:.2,y:.3,width:.1,height:.2},{page:2,x:0,y:0,width:1,height:1}],2)).toHaveLength(2);
