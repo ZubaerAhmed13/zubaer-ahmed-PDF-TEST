@@ -18,7 +18,9 @@ test('phone diagnostics require fresh review and download only the previewed loc
   const writes: string[] = [];
   page.on('request', item => { if (!['GET', 'HEAD'].includes(item.method())) writes.push(item.url()); });
 
-  const trigger = page.getByRole('button', { name: 'Offline and storage' });
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('link', { name: 'More', exact: true }).click();
+  const trigger = page.getByRole('main').getByRole('button', { name: 'Offline and storage' });
   await trigger.click();
   const dialog = page.getByRole('dialog', { name: 'Offline and storage' });
   await dialog.getByText('Diagnostics report', { exact: true }).click();
@@ -51,5 +53,6 @@ test('phone diagnostics require fresh review and download only the previewed loc
   expect(writes).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
-  await expect(page.locator('.df2-file')).toContainText('private-source.pdf');
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page.locator('.ph-file')).toContainText('private-source.pdf');
 });

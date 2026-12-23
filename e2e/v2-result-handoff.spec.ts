@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { readFile } from 'node:fs/promises';
+import {showOptions} from './helpers/phone';
 
 const base = '/zubaer-ahmed-PDF-TEST/';
 
@@ -85,7 +86,7 @@ test('opens the selected split PDF in a second tool without uploading again', as
     mimeType: 'application/pdf',
     buffer: Buffer.from(await source.save()),
   });
-  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  await showOptions(page);
   await page.getByRole('combobox', { name: 'Split method' }).selectOption('individual');
   await expect(page.getByRole('combobox', { name: 'Output format' })).toHaveValue('zip');
   await page.locator('[data-run]').click();
@@ -93,7 +94,7 @@ test('opens the selected split PDF in a second tool without uploading again', as
   await expect(page.getByText('Use PDF in another tool', { exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Return to editing' }).click();
-  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  await showOptions(page);
   await page.getByRole('combobox', { name: 'Output format' }).selectOption('pdfs');
   await page.locator('[data-run]').click();
   await expect(page.locator('.df2-output')).toHaveCount(2);
@@ -102,7 +103,7 @@ test('opens the selected split PDF in a second tool without uploading again', as
   await page.getByText('Use PDF in another tool', { exact: true }).click();
   await page.getByRole('combobox', { name: 'PDF result' }).selectOption('1');
   const nextTool=page.getByRole('combobox', { name: 'Next tool' });
-  await expect(nextTool.locator('option').filter({ hasText: 'Images to PDF' })).toHaveCount(0);
+  await expect(nextTool.locator('option').filter({ hasText: 'Create PDF' })).toHaveCount(0);
   await nextTool.selectOption('rotate');
   if(browserName==='chromium'){
     await info.attach('pdf-handoff-phone',{body:await page.locator('[data-result-handoff]').screenshot(),contentType:'image/png'});
@@ -113,7 +114,7 @@ test('opens the selected split PDF in a second tool without uploading again', as
   await expect(page.locator('.df2-file')).toContainText('split-02.pdf');
   await expect(page.locator('[data-page-label]')).toContainText('Page 1 / 1');
 
-  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  await showOptions(page);
   await page.getByRole('combobox', { name: 'Rotation', exact: true }).selectOption('270');
   await page.locator('[data-run]').click();
 
@@ -134,7 +135,7 @@ test('opens the selected split PDF in a second tool without uploading again', as
 
   await previous.click();
   await page.getByRole('button', { name: 'Return to editing' }).click();
-  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  await showOptions(page);
   await expect(page.getByRole('combobox', { name: 'Split method' })).toHaveValue('individual');
   await expect(page.getByRole('combobox', { name: 'Output format' })).toHaveValue('pdfs');
   await page.locator('[data-run]').click();
@@ -143,7 +144,11 @@ test('opens the selected split PDF in a second tool without uploading again', as
   await nextTool.selectOption('merge');
   await page.getByRole('button', { name: 'Open selected PDF' }).click();
   await expect(page.locator('.df2-file')).toContainText('split-01.pdf');
-  await expect(next).toBeDisabled();
+  const menu = page.getByRole('button', { name: 'More actions' });
+  await menu.click();
+  await expect(page.getByRole('button', { name: 'Previous version' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next version' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   const additional = { name: 'additional.pdf', mimeType: 'application/pdf', buffer: splitBytes };
   await page.locator('[data-add-file]').setInputFiles(additional);
   await expect(page.locator('.df2-file')).toHaveCount(2);
@@ -151,12 +156,14 @@ test('opens the selected split PDF in a second tool without uploading again', as
   await expect(page.locator('.df2-file')).toHaveCount(1);
   await page.locator('[data-add-file]').setInputFiles(additional);
   await expect(page.locator('.df2-file')).toHaveCount(2);
-  await previous.click();
+  await menu.click();
+  await page.getByRole('button', { name: 'Previous version' }).click();
   await next.click();
   await expect(page).toHaveURL(/#\/tools\/merge\/work$/);
   await expect(page.locator('.df2-file')).toHaveText([/split-01.pdf/, /additional.pdf/]);
 
   page.once('dialog', dialog => dialog.accept());
+  await menu.click();
   await page.getByRole('button', { name: 'Start over', exact: true }).click();
   await expect(page.locator('[data-file-input]')).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Revision history' })).toHaveCount(0);

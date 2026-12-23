@@ -2,6 +2,7 @@ import {expect,test,type Page} from '@playwright/test';
 import {PDFDocument,PDFName,PDFRawStream,type PDFDict} from 'pdf-lib';
 import {readFile} from 'node:fs/promises';
 import {deflateSync} from 'node:zlib';
+import {showOptions} from './helpers/phone';
 const base='/zubaer-ahmed-PDF-TEST/';
 const upload=async(page:Page,tool:string,files:{name:string;bytes:Uint8Array}[])=>{
   // A fresh document avoids the unsaved-work question between uploads.
@@ -51,7 +52,7 @@ test('compression shrinks images with colour profiles and scans saved without JP
   const after=await colour();for(let c=0;c<3;c++)expect(Math.abs(after[c]!-before[c]!)).toBeLessThan(4);
 });
 test('a phone has room to draw a signature, and the placed signature keeps its shape',async({page})=>{
-  await page.setViewportSize({width:390,height:844});await upload(page,'sign-visual',[{name:'contract.pdf',bytes:await plain()}]);await page.locator('[data-mobile-options]').click();
+  await page.setViewportSize({width:390,height:844});await upload(page,'sign-visual',[{name:'contract.pdf',bytes:await plain()}]);await showOptions(page);
   const pad=page.locator('.signature-drawing');await expect(pad).toBeInViewport({ratio:1});const box=(await pad.boundingBox())!;
   expect(box.width).toBeGreaterThan(300);expect(box.height).toBeGreaterThan(130);
   await page.mouse.move(box.x+40,box.y+40);await page.mouse.down();await page.mouse.move(box.x+200,box.y+90,{steps:5});await page.mouse.up();
@@ -60,12 +61,13 @@ test('a phone has room to draw a signature, and the placed signature keeps its s
 });
 test('merge controls are fully visible and usable on a phone',async({page})=>{
   await page.setViewportSize({width:390,height:844});await upload(page,'merge',[{name:'first-document-with-a-long-name.pdf',bytes:await plain('One')},{name:'second.pdf',bytes:await plain('Two')}]);
-  const down=page.locator('[data-move-down="0"]'),remove=page.locator('[data-remove-file="0"]');
+  const down=page.locator('[data-ph-grip]').first(),remove=page.locator('[data-remove-file="0"]');
   for(const button of [down,remove]){
     const box=(await button.boundingBox())!;expect(Math.min(box.width,box.height)).toBeGreaterThan(39.5);
     expect(await button.evaluate(node=>{const r=node.getBoundingClientRect();return [[r.left+3,r.top+3],[r.right-3,r.bottom-3]].every(([x,y])=>node.contains(document.elementFromPoint(x!,y!)));})).toBe(true);
   }
-  await down.click();await expect(page.locator('.df2-file').first()).toContainText('second.pdf');
+  const from=(await down.boundingBox())!;await page.mouse.move(from.x+20,from.y+30);await page.mouse.down();await page.mouse.move(from.x+20,from.y+80,{steps:4});await page.mouse.move(from.x+20,from.y+125,{steps:4});await page.mouse.up();
+  await expect(page.locator('.df2-file').first()).toContainText('second.pdf');
 });
 test('Edit PDF starts with changing existing content, and main buttons say what they do',async({page})=>{
   await page.setViewportSize({width:1360,height:900});await upload(page,'edit-pdf',[{name:'letter.pdf',bytes:await plain()}]);

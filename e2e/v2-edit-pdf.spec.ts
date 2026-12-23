@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { degrees, PDFDict, PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { readFile } from 'node:fs/promises';
+import {showOptions} from './helpers/phone';
 
 const base='/zubaer-ahmed-PDF-TEST/';
 async function fixture(){
@@ -61,7 +62,7 @@ test('edit objects move with pointer or keyboard and undo maintains real positio
   await page.setViewportSize({width:390,height:844});
   await page.goto(base+'#/tools/edit-pdf');
   await page.locator('[data-file-input]').setInputFiles(await fixture());
-  await page.getByRole('button',{name:'Options'}).click();
+  await showOptions(page);
   await expect(page.locator('[data-editor-add="rectangle"]')).toBeVisible();
   await page.locator('[data-editor-add="rectangle"]').click();
   const selected=page.locator('[data-edit-id]').first();
@@ -184,7 +185,7 @@ test('multi-region highlights remain intact on phone exports',async({page})=>{
   await page.goto(base+'#/tools/edit-pdf');
   const original=await highlightFixture(true);
   await upload(page,original);
-  await page.getByRole('button',{name:'Options',exact:true}).click();
+  await showOptions(page);
   await expect(page.getByText(/1 existing highlight is kept unchanged/)).toBeVisible();
   await expect(page.locator('.df2-edit-native-highlight')).toHaveCount(0);
   const before=await highlights(original),after=await highlights(await download(page));

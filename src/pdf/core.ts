@@ -162,7 +162,10 @@ export async function organizePdf(files: InputFile[], options: Record<string, un
   const order = parsePageOrder(asString(options.order), source.getPageCount());
   const output = await PDFDocument.create();
   const pages = await output.copyPages(source, order);
+  const turns = asString(options.rotations).split(',').map(Number);
   pages.forEach((page, index) => {
+    const turn = turns[index];
+    if (turn && Number.isInteger(turn)) page.setRotation(degrees((((page.getRotation().angle + turn * 90) % 360) + 360) % 360));
     output.addPage(page);
     progress(emit, 'processing', index + 1, pages.length, `Applied page ${index + 1} of ${pages.length}`);
   });

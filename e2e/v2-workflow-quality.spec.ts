@@ -2,6 +2,7 @@ import {test,expect,type Page} from '@playwright/test';
 import {PDFDocument,PDFName,PDFNumber,PDFRawStream,StandardFonts} from 'pdf-lib';
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {readFile} from 'node:fs/promises';
+import {showOptions} from './helpers/phone';
 
 // Font-delay interception is verified independently of PWA asset preparation.
 test.use({serviceWorkers:'block'});
@@ -66,10 +67,10 @@ test('phone zoom magnifies the page and options dismiss with focus restoration',
   const before=(await page.locator('[data-page-canvas]').boundingBox())!.width;
   await page.locator('[data-zoom-in]').click();
   await expect.poll(async()=>(await page.locator('[data-page-canvas]').boundingBox())!.width).toBeGreaterThan(before*1.1);
-  await page.getByRole('button',{name:'Options',exact:true}).click();
+  await showOptions(page);
   await expect(page.getByRole('button',{name:'Close options'})).toBeVisible();await page.keyboard.press('Escape');
   await expect(page.locator('[data-options-pane]')).not.toHaveClass(/opened/);
-  await expect(page.getByRole('button',{name:'Options',exact:true})).toBeFocused();
+  await expect(page.getByRole('button',{name:'More actions',exact:true})).toBeFocused();
 });
 test('landscape keeps the primary action inside the visual viewport',async({page})=>{
   await page.setViewportSize({width:844,height:390});await open(page);

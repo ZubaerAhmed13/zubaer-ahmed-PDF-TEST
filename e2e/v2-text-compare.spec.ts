@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { readFile } from 'node:fs/promises';
+import {showOptions} from './helpers/phone';
 const base='/zubaer-ahmed-PDF-TEST/';
 async function sample(name:string, texts:string[]) {
   const doc=await PDFDocument.create();const font=await doc.embedFont(StandardFonts.Helvetica);
@@ -41,7 +42,7 @@ test('two-PDF comparison produces real differences, safe preview and downloadabl
     await sample('after.pdf',['Statement total: 900','Same appendix'])
   ]);
   await expect(page.locator('.df2-file')).toHaveCount(2);
-  await page.getByRole('button',{name:'Options'}).click();
+  await showOptions(page);
   await page.getByRole('combobox',{name:'Comparison'}).selectOption('both');
   await page.locator('[data-run]').click();
   await expect(page.locator('.df2-result')).toBeVisible();

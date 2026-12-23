@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import {PDFDocument,StandardFonts} from 'pdf-lib';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import {showOptions} from './helpers/phone';
 test.use({serviceWorkers:'block'});
 const prefix='/zubaer-ahmed-PDF-TEST/',project='https://ruefkvkavvycposzahit.supabase.co',owner='10000000-0000-4000-8000-000000000001',id='20000000-0000-4000-8000-000000000001';
 async function pdfBytes(){const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica);pdf.addPage([500,300]).drawText('Verified server output',{font,x:25,y:220,size:20});return Buffer.from(await pdf.save());}
@@ -65,7 +66,7 @@ test('recovers lost creation responses using the same key without uploading or s
 test('waits for cancellation before navigating and honors the latest requested route',async({page})=>{
   const s=await setup(page,{running:true});await signIn(page);await consentAndRun(page);await expect.poll(()=>s.calls.filter(c=>c.path.endsWith('/start')).length).toBe(1);s.holdCancel();page.on('dialog',dialog=>void dialog.accept());
   await page.locator('.df2-nav a[href="#/tools/merge"]').click();await expect.poll(()=>s.calls.filter(c=>c.path.endsWith('/cancel')).length).toBe(1);await expect(page).toHaveURL(/#\/tools\/ocr\/work$/);await expect(page.locator('.df2-file')).toContainText('scan.pdf');
-  await page.locator('.df2-nav a[href="#/tools/split"]').click();s.releaseCancel();await expect(page).toHaveURL(/#\/tools\/split$/);await expect(page.getByRole('heading',{name:'Split PDF',exact:true})).toBeVisible();
+  await page.locator('.df2-nav a[href="#/tools/organize"]').click();s.releaseCancel();await expect(page).toHaveURL(/#\/tools\/organize$/);await expect(page.getByRole('heading',{name:'Organize pages',exact:true})).toBeVisible();
 });
 
 test('can finish a definite staging rejection without creating another job',async({page})=>{
@@ -96,7 +97,7 @@ test('server OCR mode changes preserve corrections while always clearing upload 
   await page.getByLabel('Processing location').selectOption('device');await page.getByLabel('Processing location').selectOption('server');await expect(page.getByLabel('Automatically deskew scans')).toBeChecked();await expect(page.getByLabel('Automatically rotate scans')).toBeChecked();await expect(page.getByLabel('I agree to upload this document')).not.toBeChecked();
 });
 test('phone Office workspace keeps account, consent and conversion action reachable',async({page},info)=>{
-  await page.setViewportSize({width:390,height:844});const s=await setup(page,{tool:'office-to-pdf',extension:'docx'});await page.getByRole('button',{name:'Options',exact:true}).click();await signIn(page);
+  await page.setViewportSize({width:390,height:844});const s=await setup(page,{tool:'office-to-pdf',extension:'docx'});await showOptions(page);await signIn(page);
   const panel=(await page.locator('[data-options]').boundingBox())!,controls=(await page.locator('[data-processing-server]').boundingBox())!;expect(controls.width).toBeGreaterThan(panel.width*.8);await page.screenshot({path:info.outputPath('server-office-phone.png')});
   await consentAndRun(page);
   await expect(page.getByRole('heading',{name:'Review converted Office PDF'})).toBeVisible();expect(s.calls.filter(c=>c.path.endsWith('/start'))).toHaveLength(1);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
@@ -104,7 +105,7 @@ test('phone Office workspace keeps account, consent and conversion action reacha
 test('phone Office upload-consent workspace has labelled readable controls', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const staging = await setup(page, { tool: 'office-to-pdf', extension: 'docx' });
-  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  await showOptions(page);
   await expect(page.getByLabel('DocFlow account email')).toBeVisible();
   const audit = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice']).analyze();

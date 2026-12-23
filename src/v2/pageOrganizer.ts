@@ -1,12 +1,22 @@
 import type {PreviewController} from '../pdf/render';
-import {createOrganizerDraft,type OrganizerDraft} from './draft';
+import {createOrganizerDraft,type OrganizerDraft,type OrganizerPage} from './draft';
+import {icon} from './icons';
+import {mountTouchReorder} from './touchReorder';
 import {MAX_PAGES} from '../pdf/resourceBudget';
 
 /** Enforce the worker's output-page budget before changing the visible draft. */
 export const canDuplicateOrganizerPage=(count:number):boolean=>Number.isInteger(count)&&count>0&&count<MAX_PAGES;
 
+export type OrganizerAction='undo'|'redo'|'reset'|'up'|'down'|'copy'|'rotate'|'remove'|'select-all'|'clear'|'view';
 export interface PageOrganizer {
   getOrder(): number[];
+  /** Quarter turns added to each output page, in the same order as getOrder. */
+  getTurns(): number[];
+  /** Selected cards in the phone layout, where a tap selects instead of opening a preview. */
+  readonly selectedCount: number;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  act(action:OrganizerAction): void;
   dispose(): void;
 }
 /**
@@ -18,10 +28,14 @@ export function mountPageOrganizer(
   count: number,
   onPreview: (page: number) => void,
   draft:OrganizerDraft=createOrganizerDraft(),
-  preview?:PreviewController
+  preview?:PreviewController,
+  phone:{active:()=>boolean;changed:()=>void}={active:()=>false,changed:()=>{}}
 ): PageOrganizer {
-  type Snapshot = number[];
-  if(!draft.order.length)draft.order=Array.from({length:count},(_,i)=>i+1);
+  type Snapshot = OrganizerPage[];
+  const fresh=():Snapshot=>Array.from({length:count},(_,i)=>({page:i+1,turns:0}));
+  // Page objects are never changed in place, so the selection survives moves and undo.
+  const selected=new Set<OrganizerPage>();
+  if(!draft.order.length)draft.order=fresh();
   let order=draft.order;
   const history=draft.history;
   let future=draft.future;
@@ -40,30 +54,35 @@ export function mountPageOrganizer(
   const limit=host.querySelector<HTMLElement>('[data-plan-limit]')!;
   const undo=host.querySelector<HTMLButtonElement>('[data-plan-undo]')!;
   const redo=host.querySelector<HTMLButtonElement>('[data-plan-redo]')!;
-  const equal=(a:Snapshot,b:Snapshot):boolean=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+  const equal=(a:Snapshot,b:Snapshot):boolean=>a.length===b.length&&a.every((x,i)=>x.page===b[i]!.page&&x.turns===b[i]!.turns);
+  const announce=():void=>{host.dispatchEvent(new CustomEvent('df2-draft-change',{bubbles:true}));};
   const draw=():void=>{
     const generation=++thumbnailGeneration;
     observer?.disconnect();observer=null;
     list.querySelectorAll('canvas').forEach(canvas=>{canvas.width=1;canvas.height=1;});
     list.replaceChildren();
     const segment=document.createDocumentFragment();
-    for(const [index,page] of order.entries()){
-      const item=document.createElement('div');item.className='df2-plan-row';item.dataset.planIndex=String(index);item.draggable=true;
+    for(const item of [...selected])if(!order.includes(item))selected.delete(item);
+    for(const [index,entry] of order.entries()){
+      const page=entry.page;
+      const item=document.createElement('div');item.className='df2-plan-row';item.dataset.planIndex=String(index);item.draggable=!phone.active();item.dataset.turns=String(entry.turns);item.toggleAttribute('data-selected',selected.has(entry));
       const button=document.createElement('button');button.type='button';button.className='df2-plan-page';button.dataset.planView=String(index);
       const label=document.createElement('span');label.textContent='Page '+page;
+      if(phone.active()){button.setAttribute('aria-pressed',String(selected.has(entry)));button.setAttribute('aria-label','Select page '+page+', position '+(index+1));}
       const canvas=document.createElement('canvas');canvas.setAttribute('aria-hidden','true');canvas.dataset.sourcePage=String(page);canvas.width=1;canvas.height=1;
-      button.append(canvas,label);button.title='Preview original page '+page;
+      button.append(canvas,label);if(!phone.active())button.title='Preview original page '+page;
       const tools=document.createElement('div');tools.className='df2-plan-controls';
       const actions=[
         ['up','Move page '+page+' up', '↑',index===0],
         ['down','Move page '+page+' down','↓',index===order.length-1],
+        ['rotate','Rotate page '+page,'↻',false],
         ['copy','Duplicate page '+page,'⧉',!canDuplicateOrganizerPage(order.length)],
         ['remove','Remove page '+page,'×',order.length===1]
       ] as const;
       for(const [action,label,symbol,disabled] of actions){
         const control=document.createElement('button');
         control.type='button';control.dataset.planAction=action;control.ariaLabel=label;
-        control.title=label;control.textContent=symbol;control.disabled=disabled;
+        control.title=label;if(action==='rotate')control.innerHTML=icon('rotate');else control.textContent=symbol;control.disabled=disabled;
         tools.append(control);
       }
       item.append(button,tools);segment.append(item);
@@ -96,27 +115,36 @@ export function mountPageOrganizer(
       row?.querySelector<HTMLButtonElement>('[data-plan-action]:not(:disabled)')?.focus({preventScroll:true});
       focusIndex=-1;
     }
+    phone.changed();
   };
   const commit=(next:Snapshot,index:number):void=>{
     if(!next.length||equal(order,next))return;
     history.push(order);if(history.length>75)history.shift();
-    future=[];draft.future=future;order=next;draft.order=order;focusIndex=index;draw();host.dispatchEvent(new CustomEvent('df2-draft-change',{bubbles:true}));
+    future=[];draft.future=future;order=next;draft.order=order;focusIndex=index;draw();announce();
   };
+  const undoOnce=():void=>{if(!history.length)return;future.push(order);order=history.pop()!;draft.order=order;focusIndex=0;draw();announce();};
+  const redoOnce=():void=>{if(!future.length)return;history.push(order);order=future.pop()!;draft.order=order;focusIndex=0;draw();announce();};
+  const turned=(entry:OrganizerPage):OrganizerPage=>({page:entry.page,turns:(entry.turns+1)%4});
   const click=(event:MouseEvent):void=>{
     const target=event.target instanceof Element?event.target.closest<HTMLElement>('button'):null;
     if(!target)return;
-    if(target.hasAttribute('data-plan-reset')){commit(Array.from({length:count},(_,i)=>i+1),0);return;}
-    if(target.hasAttribute('data-plan-undo')&&history.length){future.push(order);order=history.pop()!;draft.order=order;focusIndex=0;draw();host.dispatchEvent(new CustomEvent('df2-draft-change',{bubbles:true}));return;}
-    if(target.hasAttribute('data-plan-redo')&&future.length){history.push(order);order=future.pop()!;draft.order=order;focusIndex=0;draw();host.dispatchEvent(new CustomEvent('df2-draft-change',{bubbles:true}));return;}
+    if(target.hasAttribute('data-plan-reset')){selected.clear();commit(fresh(),0);return;}
+    if(target.hasAttribute('data-plan-undo')){undoOnce();return;}
+    if(target.hasAttribute('data-plan-redo')){redoOnce();return;}
     const row=target.closest<HTMLElement>('[data-plan-index]');if(!row)return;
     const index=Number(row.dataset.planIndex);
     if(!Number.isInteger(index)||index<0||index>=order.length)return;
-    if(target.hasAttribute('data-plan-view')){onPreview(order[index]!);return;}
+    if(target.hasAttribute('data-plan-view')){
+      if(!phone.active()){onPreview(order[index]!.page);return;}
+      const entry=order[index]!;if(selected.has(entry))selected.delete(entry);else selected.add(entry);
+      row.toggleAttribute('data-selected',selected.has(entry));target.setAttribute('aria-pressed',String(selected.has(entry)));phone.changed();return;
+    }
     const action=target.dataset.planAction;if(!action)return;
     const next=[...order];const page=next[index]!;
     if(action==='up'&&index>0){[next[index-1],next[index]]=[page,next[index-1]!];commit(next,index-1);}
     if(action==='down'&&index<next.length-1){[next[index],next[index+1]]=[next[index+1]!,page];commit(next,index+1);}
-    if(action==='copy'&&canDuplicateOrganizerPage(next.length)){next.splice(index+1,0,page);commit(next,index+1);}
+    if(action==='copy'&&canDuplicateOrganizerPage(next.length)){next.splice(index+1,0,{...page});commit(next,index+1);}
+    if(action==='rotate'){next[index]=turned(page);commit(next,index);}
     if(action==='remove'&&next.length>1){next.splice(index,1);commit(next,Math.min(index,next.length-1));}
   };
   const dragStart=(event:DragEvent):void=>{
@@ -149,6 +177,22 @@ export function mountPageOrganizer(
   host.addEventListener('click',click);
   list.addEventListener('dragstart',dragStart);list.addEventListener('dragover',dragOver);
   list.addEventListener('drop',drop);list.addEventListener('dragend',dragEnd);
+  const act=(action:OrganizerAction):void=>{
+    if(action==='undo'){undoOnce();return;}
+    if(action==='redo'){redoOnce();return;}
+    if(action==='reset'){selected.clear();commit(fresh(),0);return;}
+    if(action==='select-all'||action==='clear'){selected.clear();if(action==='select-all')order.forEach(entry=>selected.add(entry));draw();return;}
+    const picked=order.filter(entry=>selected.has(entry));if(!picked.length)return;
+    if(action==='view'){onPreview(picked[0]!.page);return;}
+    let next=[...order];
+    if(action==='remove'){if(picked.length===order.length)return;selected.clear();next=next.filter(entry=>!picked.includes(entry));}
+    if(action==='rotate')next=next.map(entry=>{if(!selected.has(entry))return entry;const copy=turned(entry);selected.delete(entry);selected.add(copy);return copy;});
+    if(action==='copy'){if(order.length+picked.length>MAX_PAGES)return;next=next.flatMap(entry=>picked.includes(entry)?[entry,{...entry}]:[entry]);}
+    if(action==='up'){for(let i=1;i<next.length;i++)if(selected.has(next[i]!)&&!selected.has(next[i-1]!))[next[i-1],next[i]]=[next[i]!,next[i-1]!];}
+    if(action==='down'){for(let i=next.length-2;i>=0;i--)if(selected.has(next[i]!)&&!selected.has(next[i+1]!))[next[i+1],next[i]]=[next[i]!,next[i+1]!];}
+    commit(next,-1);
+  };
+  const stopTouch=mountTouchReorder(list,{item:'[data-plan-index]',enabled:()=>phone.active(),move:(from,to)=>{const next=[...order],entry=next.splice(from,1)[0]!;next.splice(to,0,entry);commit(next,-1);}});
   draw();
-  return { getOrder:()=>[...order], dispose:()=>{disposed=true;++thumbnailGeneration;observer?.disconnect();host.removeEventListener('click',click);list.removeEventListener('dragstart',dragStart);list.removeEventListener('dragover',dragOver);list.removeEventListener('drop',drop);list.removeEventListener('dragend',dragEnd);dragFrom=null;host.querySelectorAll('canvas').forEach(c=>{c.width=1;c.height=1;});host.replaceChildren();}};
+  return { act, get selectedCount(){return selected.size;}, get canUndo(){return history.length>0;}, get canRedo(){return future.length>0;}, getTurns:()=>order.map(entry=>entry.turns), getOrder:()=>order.map(entry=>entry.page), dispose:()=>{disposed=true;stopTouch();++thumbnailGeneration;observer?.disconnect();host.removeEventListener('click',click);list.removeEventListener('dragstart',dragStart);list.removeEventListener('dragover',dragOver);list.removeEventListener('drop',drop);list.removeEventListener('dragend',dragEnd);dragFrom=null;host.querySelectorAll('canvas').forEach(c=>{c.width=1;c.height=1;});host.replaceChildren();}};
 }
