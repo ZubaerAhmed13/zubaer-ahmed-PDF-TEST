@@ -206,7 +206,7 @@ test('applying and undoing a source text change keeps editable highlight pixels 
   await page.getByRole('button',{name:'Select existing content'}).click();
   await page.locator('.df2-source-list button').filter({hasText:'Original searchable text'}).click();
   await page.getByLabel('Existing text',{exact:true}).fill('Revised searchable text');
-  await page.getByRole('button',{name:'Apply source text'}).click();
+  await page.getByRole('button',{name:'Apply change'}).click();
   await expect(page.locator('[data-native-preview-status]')).toHaveText('Source changes previewed');
   expect(await pixel()).toEqual([255,255,255]);
   await page.locator('[data-editor-undo]').click();

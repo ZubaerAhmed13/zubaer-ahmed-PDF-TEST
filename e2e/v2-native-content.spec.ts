@@ -43,13 +43,11 @@ test('shares undo and redo with source changes and retains pending typing across
   await page.locator('[data-return-edit]').click();await page.locator('[data-editor-redo]').click();await expect(page.locator('[data-native-preview-status]')).toHaveText('Source changes previewed');
   const text=await outputText(page);expect(text).toContain('Pending text');expect(text).not.toContain('Original source text');
 });
-test('rejects unsupported characters with original font and permits an explicit supported substitute',async({page})=>{
-  await open(page);await page.locator('[name=nativeText]').fill('Résumé Αθήνα Привет');await page.locator('[data-source-apply]').click();
-  await expect(page.locator('[data-source-status]')).toContainText('font');
-  await page.locator('[name=nativeFont]').selectOption('docflow');await page.locator('[name=nativeText]').fill('你好');await page.locator('[data-source-apply]').click();
-  await expect(page.locator('[data-source-status]')).toContainText('script');
+test('uses a matching font for missing letters, says so, and rejects a script that no font has',async({page})=>{
+  await open(page);await page.locator('[name=nativeText]').fill('你好');await page.locator('[data-source-apply]').click();
+  await expect(page.locator('[data-source-status]')).toContainText('does not contain “你”');
   await page.locator('[name=nativeText]').fill('Résumé Αθήνα Привет');await page.locator('[data-source-apply]').click();
-  await expect(page.locator('[data-native-preview-status]')).toHaveText('Source changes previewed');expect(await outputText(page)).toContain('Résumé Αθήνα Привет');
+  await expect(page.locator('[data-native-preview-status]')).toHaveText('Source changes previewed');await expect(page.locator('[data-source-status]')).toContainText('Arial');expect(await outputText(page)).toContain('Résumé Αθήνα Привет');
 });
 test('replaces only the selected shared image and preserves its placement',async({page})=>{
   const doc=await PDFDocument.create(),p=doc.addPage([500,700]),png=await doc.embedPng(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3foAAAAASUVORK5CYII=','base64'));
@@ -91,10 +89,10 @@ test('source selection and validation keep keyboard focus without stealing it fr
 });
 test('source-panel refresh retains pending text and a backward caret selection',async({page})=>{
   await open(page);const input=page.locator('[name=nativeText]');await input.fill('Pending source typing');
-  await input.evaluate((el:HTMLInputElement)=>{el.focus();el.setSelectionRange(2,8,'backward');});
+  await input.evaluate((el:HTMLTextAreaElement)=>{el.focus();el.setSelectionRange(2,8,'backward');});
   await page.locator('[data-editor-add=rectangle]').dispatchEvent('click');
   await expect(input).toBeFocused();await expect(input).toHaveValue('Pending source typing');
-  expect(await input.evaluate((el:HTMLInputElement)=>[el.selectionStart,el.selectionEnd,el.selectionDirection])).toEqual([2,8,'backward']);
+  expect(await input.evaluate((el:HTMLTextAreaElement)=>[el.selectionStart,el.selectionEnd,el.selectionDirection])).toEqual([2,8,'backward']);
 });
 test('page navigation cancels validation without locking further source editing',async({page})=>{
   await open(page,2);await page.locator('[name=nativeText]').fill('Updated source text');await page.locator('[data-source-apply]').click();
@@ -102,4 +100,48 @@ test('page navigation cancels validation without locking further source editing'
   await page.locator('[data-page-prev]').click();await page.locator('.df2-source-list [data-source-select]').filter({hasText:'Original source text'}).click();
   await expect(page.locator('[data-source-apply]')).toBeEnabled();await page.locator('[data-source-apply]').click();
   await expect(page.locator('[data-native-preview-status]')).toHaveText('Source changes previewed');expect(await outputText(page)).toContain('Updated source text');
+});
+
+/** Two paragraphs, a drawn line, and a link below the first paragraph. */
+async function article():Promise<Buffer>{
+  const doc=await PDFDocument.create(),p=doc.addPage([500,700]),font=await doc.embedFont(StandardFonts.TimesRoman),bold=await doc.embedFont(StandardFonts.TimesRomanBold);
+  p.drawText('Garden plan',{x:50,y:640,size:20,font:bold});
+  ['The garden behind the house gets new paths this spring, and','every family can help to choose the plants for the long beds','near the old wall.'].forEach((line,i)=>p.drawText(line,{x:50,y:600-i*16,size:13,font}));
+  p.drawText('Read the full plan',{x:50,y:530,size:13,font});p.drawLine({start:{x:50,y:525},end:{x:160,y:525},thickness:1});p.drawText('Page 1 of 1',{x:220,y:30,size:9,font});
+  p.node.set(PDFName.of('Annots'),doc.context.obj([doc.context.register(doc.context.obj({Type:'Annot',Subtype:'Link',Rect:[50,526,160,543],Border:[0,0,0],A:{Type:'Action',S:'URI',URI:'https://example.com/plan'}}))]));
+  return Buffer.from(await doc.save());
+}
+async function lines(bytes:Buffer){
+  const pdf=await getDocument({data:new Uint8Array(bytes),standardFontDataUrl:new URL('../node_modules/pdfjs-dist/standard_fonts/',import.meta.url).pathname}).promise;
+  try{
+    const page=await pdf.getPage(1),rows=new Map<number,{text:string;x:number;right:number}>();
+    for(const item of (await page.getTextContent()).items)if('str'in item&&item.str.trim()){const y=Math.round(item.transform[5]),row=rows.get(y);rows.set(y,{text:(row?row.text+' ':'')+item.str,x:Math.min(row?.x??1e9,item.transform[4]),right:Math.max(row?.right??0,item.transform[4]+item.width)});}
+    return {rows:[...rows].sort((a,b)=>b[0]-a[0]).map(([y,row])=>({y,...row})),links:(await page.getAnnotations()).map(a=>a.rect as number[])};
+  }finally{await pdf.destroy();}
+}
+test('a longer paragraph rearranges its lines and moves the text, line and link below it',async({page})=>{
+  await page.goto(base+'#/tools/edit-pdf');await page.locator('[data-file-input]').setInputFiles({name:'garden.pdf',mimeType:'application/pdf',buffer:await article()});await page.locator('[data-source-toggle]').click();
+  // The three lines are one item, on the page and in the list.
+  await expect(page.locator('.df2-source-list [data-source-select]')).toHaveCount(4);await page.getByRole('button',{name:/Select existing text: The garden behind/}).click();
+  const field=page.getByLabel('Existing text',{exact:true}),text=await field.inputValue();expect(text).toBe('The garden behind the house gets new paths this spring, and every family can help to choose the plants for the long beds near the old wall.');
+  await field.fill(text.replace('this spring,','this spring and a small pond with a wooden bridge, two benches in the shade and a place for the bicycles of all visitors,'));
+  const link=page.getByRole('button',{name:/Select existing text: Read the full plan/}),before=(await link.boundingBox())!;
+  await page.getByRole('button',{name:'Apply change'}).click();await expect(page.locator('[data-source-status]')).toContainText('Source change applied');
+  await expect.poll(async()=>(await link.boundingBox())!.y-before.y).toBeGreaterThan(10);
+  const result=await lines(await outputBytes(page)),start=result.rows.findIndex(row=>row.text.startsWith('The garden')),end=result.rows.findIndex(row=>row.text.startsWith('Read the full')),body=result.rows.slice(start,end);
+  expect(body.length).toBe(5);for(const row of body){expect(row.x).toBeCloseTo(50,0);expect(row.right).toBeLessThan(400);}
+  expect(body.map(row=>row.text).join(' ').replace(/ +/g,' ')).toContain('two benches in the shade and a place for the bicycles of all visitors, and every family');
+  const moved=530-result.rows[end]!.y;expect(moved).toBeGreaterThan(15);expect(body.at(-1)!.y-result.rows[end]!.y).toBeGreaterThanOrEqual(16);expect(result.links[0]![1]).toBeCloseTo(526-moved,0);
+  expect(result.rows.at(-1)).toMatchObject({text:'Page 1 of 1',y:30});
+});
+test('size, colour and alignment change a whole paragraph, and undo brings the old place back',async({page})=>{
+  await page.goto(base+'#/tools/edit-pdf');await page.locator('[data-file-input]').setInputFiles({name:'garden.pdf',mimeType:'application/pdf',buffer:await article()});await page.locator('[data-source-toggle]').click();
+  const outline=page.getByRole('button',{name:/Select existing text: Garden plan/});await outline.click();const before=(await outline.boundingBox())!;
+  await expect(page.getByLabel('Size (pt)')).toHaveValue('20');await page.getByLabel('Size (pt)').fill('30');await page.getByLabel('Text colour').fill('#c02020');await page.getByRole('button',{name:'Apply change'}).click();
+  await expect(page.locator('[data-source-status]')).toContainText('Source change applied');await expect.poll(async()=>(await outline.boundingBox())!.width/before.width).toBeGreaterThan(1.4);
+  await expect(page.getByLabel('Size (pt)')).toHaveValue('30');
+  await page.locator('[data-editor-undo]').click();await expect.poll(async()=>Math.abs((await outline.boundingBox())!.width-before.width)).toBeLessThan(2);await expect(page.getByLabel('Size (pt)')).toHaveValue('20');
+  await page.locator('[data-editor-redo]').click();await expect.poll(async()=>(await outline.boundingBox())!.width/before.width).toBeGreaterThan(1.4);
+  await page.getByRole('button',{name:'Remove this text'}).click();await expect(page.locator('.df2-native-overlay [data-source-select]')).toHaveCount(3);
+  const rows=(await lines(await outputBytes(page))).rows;expect(rows.some(row=>row.text.includes('Garden plan'))).toBe(false);expect(rows.length).toBe(5);
 });

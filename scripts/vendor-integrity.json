@@ -4,5 +4,21 @@
   "src/vendor/qpdf/qpdf.d.ts": "d4110a11d0bcf3bbd2d6160c01e33c54add84b3cd1b39ae63f41ed04bd7a7b4e",
   "src/vendor/qpdf/LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
   "public/fonts/DocFlowSans.woff": "201114f2202e74f0be95e693c4ca05c9e9c144a63f5657844a995bbd1a0aa288",
-  "public/fonts/DejaVu-LICENSE.txt": "63d3ba759d12804c5b31a9d5940d855c1820d1f5999e6b0872eb1c7ff045fbc9"
+  "public/fonts/DejaVu-LICENSE.txt": "63d3ba759d12804c5b31a9d5940d855c1820d1f5999e6b0872eb1c7ff045fbc9",
+  "public/edit-fonts/humanist-bold.ttf": "5ee515982f9b69196fa0df41098acb6f5e30d03a9f8e7c661ea92aaec34ee45b",
+  "public/edit-fonts/humanist-bolditalic.ttf": "2f4ab9721a3a77d7f8470e0e8f054f34c4a7410458d28dcc8f26672c3d2b9add",
+  "public/edit-fonts/humanist-italic.ttf": "7d601de0c08ea59226179ab410c29a50867c92811210c90f4a057e624f1d77ed",
+  "public/edit-fonts/humanist-regular.ttf": "c9c191407e25ed7ddb560d673ec9689f131126c0e78ff6d0b5db239595a57e14",
+  "public/edit-fonts/mono-bold.ttf": "c2ff3eaec78134a6ed45e92ab121fb0f7ae046747de61480c2d931d078ede13b",
+  "public/edit-fonts/mono-bolditalic.ttf": "e9f43403829df0428b3a76a8a54e6c94e8c573d187bc0dc5cb983af9f3b1ad38",
+  "public/edit-fonts/mono-italic.ttf": "f8d4fedd3d4f1c4d701760e639c5d6d48c6cf0a8f5a707d7bfe084927691d629",
+  "public/edit-fonts/mono-regular.ttf": "28a68629643c014b371b1ac38b6cd3551d9aafa493921746d97dcba87e97d2a0",
+  "public/edit-fonts/sans-bold.ttf": "c2cf124e4b290782cd41d0b66467b30aa0c07f5843bfcbd6b3188c8ab27edb8d",
+  "public/edit-fonts/sans-bolditalic.ttf": "b1eaf78e9658b872560f1109ee0702e3eff189285c18647f4d7661cbe077a3be",
+  "public/edit-fonts/sans-italic.ttf": "1e9689c0eae9c8743d758963a1d2354a249a6a6e897a3b089724b389807c4803",
+  "public/edit-fonts/sans-regular.ttf": "d16bc30fa961a167634ed51de782960af29daa6203cdf03bbdc7b60849fab692",
+  "public/edit-fonts/serif-bold.ttf": "9807d3068a7078e4534152bd7de5993f3ebf4c07345032319214b12625ed38e3",
+  "public/edit-fonts/serif-bolditalic.ttf": "6c6ba7b4b22a18cdac152994c146eb768466287ebbbfed41fa0ee07bea689d57",
+  "public/edit-fonts/serif-italic.ttf": "37248d930060007c1d0e255a1322f9d7f53fa8215730bd8fd34446091c534adf",
+  "public/edit-fonts/serif-regular.ttf": "c8b318a170e53d44ccb74fd46b3c1476314352b77f3cf8efb14ea1e8f4ee8068"
 }

@@ -1,7 +1,9 @@
 import {EditHistory} from '../pdf/editModel';
 
+/** Unapplied changes to a paragraph of the document. */
+export interface SourceValues { text:string;font:'original'|'similar';size:number;color:string;align:'left'|'center'|'right'|'justify';push:boolean }
 /** Session state outlives disposable editor/organiser DOM. Never store passwords. */
-export interface EditorDraft { history: EditHistory; initialized: boolean; selected: string | null; native: {enabled:boolean;selected:string|null;pending:Record<string,{text:string;font:'original'|'docflow'}>}; }
+export interface EditorDraft { history: EditHistory; initialized: boolean; selected: string | null; native: {enabled:boolean;selected:string|null;pending:Record<string,SourceValues>}; }
 export const createEditorDraft=():EditorDraft=>({history:new EditHistory(),initialized:false,selected:null,native:{enabled:false,selected:null,pending:{}}});
 /** One output page: which source page it shows and how many quarter turns were added. Page 0 is blank; `file` counts inserted PDFs from 1. */
 export interface OrganizerPage { page:number; turns:number; file?:number; }

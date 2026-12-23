@@ -1,5 +1,5 @@
 /** Works out lines, paragraphs, columns and tables from positioned text. It uses no browser features, so it can be tested alone. */
-export interface Piece { text: string; rtl?: boolean; x: number; y: number; width: number; height: number; size: number; font: string; bold: boolean; italic: boolean; color: string; link?: string; space?: boolean; /** Colour behind light text, which would be invisible on white paper. */ back?: string }
+export interface Piece { text: string; /** Source object, kept through the analysis for editing. */ id?: string; rtl?: boolean; x: number; y: number; width: number; height: number; size: number; font: string; bold: boolean; italic: boolean; color: string; link?: string; space?: boolean; /** Colour behind light text, which would be invisible on white paper. */ back?: string }
 export interface Box { x: number; y: number; width: number; height: number }
 export interface Segment extends Box { pieces: Piece[]; size: number; baseline: number }
 export interface Row extends Box { segments: Segment[]; baseline: number }
