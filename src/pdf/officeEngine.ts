@@ -1,5 +1,5 @@
 import type JSZip from 'jszip';
-import { asianFile, asianFonts, fontNeeds, plainName, readBinaryFonts, type AsianFont, type FontNeeds } from './officeFonts';
+import { asianFile, asianFonts, fontNeeds, plainName, readBinaryFonts, readZipFonts, type AsianFont, type FontNeeds } from './officeFonts';
 import { prepareOffice, type PreparedOffice, type SheetFit } from './officePrepare';
 import { fontVariant } from './fontVariant';
 import { extensionOf, isOffice } from './officeFormats';
@@ -54,10 +54,18 @@ function open(): Engine {
     })
   };
 }
+/** Fonts of files that follow, so that the converter does not start again for each of them. */
+const upcoming = new Set<string>(), keys = (needs: FontNeeds): string[] => [...needs.files, ...needs.asian.map(kind => 'asian-' + kind)];
+export async function expectFiles(files: readonly File[]): Promise<void> {
+  upcoming.clear(); if (files.filter(isOffice).length < 2) return;
+  for (const file of files) if (isOffice(file) && /^(do[ct][xm]|xls[xm]|xltx|pp[ts][xm]|potx|od[tsp])$/.test(extensionOf(file.name)) && file.size < 30 * 1048576) try {
+    const { names, text, embedded } = await readZipFonts(await unzip(await file.arrayBuffer())); keys(fontNeeds(names, text, [...ownFonts().map(font => font.family), ...embedded])).forEach(key => upcoming.add(key));
+  } catch { /* The conversion of that file explains what is wrong. */ }
+}
 async function start(needs: FontNeeds, report: Report): Promise<Engine> {
-  const wanted = [...needs.files, ...needs.asian.map(kind => 'asian-' + kind), ...own.keys()];
+  const wanted = [...keys(needs), ...own.keys()];
   if (engine && wanted.every(name => engine!.fonts.has(name))) return engine;
-  const all = new Set([...(engine?.fonts ?? []), ...wanted]); close();
+  const all = new Set([...(engine?.fonts ?? []), ...upcoming, ...wanted]); close();
   report('Loading fonts…', 2);
   const fonts = await Promise.all([...all].map(async name => {
     const mine = own.get(name); if (mine) return { name: mine.name, data: mine.data.slice(0) };
@@ -65,9 +73,15 @@ async function start(needs: FontNeeds, report: Report): Promise<Engine> {
     const kind = name.slice(6) as AsianFont, style = asianFonts[kind];
     return { name: name + '.ttf', data: fontVariant(new Uint8Array(await fontFile(asianFile('korean' in style))), 'DocFlow Fit ' + kind[0]!.toUpperCase() + kind.slice(1), style).buffer as ArrayBuffer };
   }));
-  const next = open(); engine = next;
-  try { await next.ask({ type: 'start', base: root() + 'office/', fonts }, fonts.map(font => font.data), report, 900); } catch (error) { if (engine === next) close(); throw error; }
-  next.fonts = all; return next;
+  for (let turn = 0; ; turn++) {
+    const next = open(); engine = next;
+    // Starting takes seconds once the download is complete. If nothing happens for much longer, a fresh start helps.
+    let limit = 0, stuck: (error: Error) => void = () => {}; const stopped = new Promise<never>((_, reject) => { stuck = reject; });
+    const watch: Report = (message, percent) => { report(message, percent); if (percent === 65) { clearTimeout(limit); limit = window.setTimeout(() => stuck(new OfficeError('OFFICE_START')), matchMedia('(pointer: coarse)').matches ? 120_000 : 45_000); } };
+    try { const copies = fonts.map(font => ({ name: font.name, data: font.data.slice(0) })); await Promise.race([next.ask({ type: 'start', base: root() + 'office/', fonts: copies }, copies.map(font => font.data), watch, 900), stopped]); next.fonts = all; return next; }
+    catch (error) { const current = engine === next; if (current) close(); if (!current || turn > 0 || !(error instanceof OfficeError) || error.code !== 'OFFICE_START') throw error; }
+    finally { clearTimeout(limit); }
+  }
 }
 /** Settings of the PDF export in the form that LibreOffice reads. */
 export function pdfSettings(options: OfficeOptions, emptyPages = false, plain = false): string {
@@ -83,6 +97,8 @@ async function unzip(data: ArrayBuffer): Promise<JSZip> {
   if (size > 1024 * 1048576) throw Error('This file is too large after unpacking. Split it into smaller documents.');
   return zip;
 }
+/** Some phones close a page that needs too much memory, without any error. The mark is still there when the page comes back. */
+const running = (on: boolean): void => { try { if (on) sessionStorage.setItem('docflow-office-running', '1'); else sessionStorage.removeItem('docflow-office-running'); } catch { /* Storage is not available. */ } };
 /** Converts one Office file. Nothing leaves the device. */
 export async function officeToPdf(file: File, options: OfficeOptions, report: Report, signal?: AbortSignal): Promise<OfficeResult> {
   if (!isOffice(file)) throw Error('Choose a Word, Excel, PowerPoint or OpenDocument file.');
@@ -90,7 +106,7 @@ export async function officeToPdf(file: File, options: OfficeOptions, report: Re
   if (file.size > officeLimit) throw Error('This file is larger than 100 MB. Split it into smaller documents.');
   if (!officeReady()) throw Error('This browser cannot run the converter. Use a current version of Chrome, Edge, Firefox or Safari.');
   const stopped = (): boolean => signal?.aborted === true, check = (): void => { if (stopped()) throw new DOMException('Operation cancelled', 'AbortError'); }, extension = extensionOf(file.name);
-  const abort = (): void => close(); signal?.addEventListener('abort', abort, { once: true }); clearTimeout(idle);
+  const abort = (): void => close(); signal?.addEventListener('abort', abort, { once: true }); clearTimeout(idle); running(true);
   try {
     let source = await file.arrayBuffer(); const bytes = new Uint8Array(source), zipped = same(bytes, [0x50, 0x4b]), binary = same(bytes, [0xd0, 0xcf, 0x11, 0xe0]); check();
     if (binary && /^(docx|docm|dotx|xlsx|xlsm|xltx|pptx|pptm|ppsx|potx)$/.test(extension)) throw Error('This file is protected with a password. Open it in Office, remove the password, and try again.');
@@ -120,7 +136,7 @@ export async function officeToPdf(file: File, options: OfficeOptions, report: Re
     const buffer = await attempt(prepared.data, prepared.needs, from, 'pdf', turn => pdfSettings(options, prepared!.emptyPages, turn > 0 && !options.archive)); check();
     return { buffer, missing: prepared.needs.missing, fonts: prepared.names };
   } finally {
-    signal?.removeEventListener('abort', abort);
+    signal?.removeEventListener('abort', abort); running(false);
     // LibreOffice holds several hundred megabytes, so it is closed when nobody needs it.
     clearTimeout(idle); if (engine) idle = window.setTimeout(close, matchMedia('(pointer: coarse)').matches ? 15_000 : 120_000);
   }

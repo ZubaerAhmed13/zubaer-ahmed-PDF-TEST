@@ -302,7 +302,9 @@ class DocFlowV2 {
   }
   /** Continues with the files that were chosen before the page reloaded for the converter. */
   private async resumeOffice():Promise<void>{
-    const {officeReloadDone,takeOfficeHandoff}=await import('./officeHandoff'),handoff=await takeOfficeHandoff();if(!handoff)return;
+    const {officeReloadDone,stoppedWhileConverting,takeOfficeHandoff}=await import('./officeHandoff');
+    if(stoppedWhileConverting())toast('The page was reloaded during the conversion. If that happened by itself, this device has too little free memory. Close other tabs and try again, or use a computer.');
+    const handoff=await takeOfficeHandoff();if(!handoff)return;
     officeReloadDone();if(!globalThis.crossOriginIsolated){toast('This browser cannot convert Office files. Use a current version of Chrome, Edge, Firefox or Safari.');return;}
     if(handoff.tool==='office-pdf'){await this.openFiles('office-pdf',handoff.files);return;}
     history.replaceState(null,'',base+handoff.tool);await this.navigate();if(this.tool?.id===handoff.tool)await this.receive(handoff.files);
@@ -1544,9 +1546,10 @@ class DocFlowV2 {
     const host=this.root.querySelector<HTMLElement>('[data-office-fonts]');if(host)void import('./officeTools').then(({mountOfficeFonts})=>{if(host.isConnected)mountOfficeFonts(host,()=>this.officeFonts);});
   }
   private async createOfficePdf(files:readonly File[],options:Record<string,unknown>,signal:AbortSignal,report:(message:string)=>void,active:(job:RunningOperation|null)=>void):Promise<OperationResult>{
-    const [{officeToPdf},{officeOptions,missingText}]=await Promise.all([import('../pdf/officeEngine'),import('./officeTools')]),settings=officeOptions(options),one=files.length>1&&options.output!=='each';
+    const [{expectFiles,officeToPdf},{officeOptions,missingText}]=await Promise.all([import('../pdf/officeEngine'),import('./officeTools')]),settings=officeOptions(options),one=files.length>1&&options.output!=='each';
     if(settings.archive&&(one||files.some(isPicture)))throw Error('PDF/A works for single Office documents. Choose a separate PDF for each file, or turn PDF/A off.');
     const outputs:OperationResult['outputs']=[],missing=new Set<string>(),fonts=new Set<string>(),run=async(operation:WorkerOperation,input:Parameters<typeof runWorkerOperation>[1],values:Record<string,unknown>)=>{const job=runWorkerOperation(operation,input,values,progress=>report(progress.message+' · '+progress.percent+'%'));active(job);try{return await job.result;}finally{active(null);}};
+    await expectFiles(files);
     for(const [index,file] of files.entries()){
       const place=files.length>1?`${index+1} of ${files.length} · `:'',name=file.name.replace(/\.[^.]+$/,'')+'.pdf';signal.throwIfAborted();
       if(isPicture(file))outputs.push({name,type:'application/pdf',buffer:(await run('images-to-pdf',[{name:file.name,type:file.type,buffer:await file.arrayBuffer()}],{pageSize:'a4',orientation:'auto',margin:24})).outputs[0]!.buffer});

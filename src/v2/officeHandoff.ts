@@ -28,3 +28,5 @@ export async function takeOfficeHandoff(): Promise<OfficeHandoff | null> {
   } catch { return null; }
 }
 export const officeReloadDone = (): void => { try { sessionStorage.removeItem('docflow-office-reload'); } catch { /* Storage is not available. */ } };
+/** True when the page came back in the middle of a conversion, as phones do when the memory runs out. */
+export function stoppedWhileConverting(): boolean { try { const stopped = sessionStorage.getItem('docflow-office-running') === '1'; sessionStorage.removeItem('docflow-office-running'); return stopped; } catch { return false; } }

@@ -43,6 +43,8 @@ async function start({ base, fonts }) {
   for (const font of fonts) engine.FS.writeFile('/instdir/share/fonts/truetype/' + font.name, new Uint8Array(font.data));
   kit = withText(['/instdir/program'], path => engine._libreofficekit_hook(path)); if (!kit) throw Error('OFFICE_START');
   engine._lok_enableSyncEvents?.();
+  // A helper thread still prepares LibreOffice and needs this thread for every file it reads. A document that opens too early would have to wait for it.
+  for (let last = -1, calm = 0, turn = 0; calm < 6 && turn < 400; turn++) { await new Promise(resolve => { setTimeout(resolve, 25); }); calm = engine.requests === last ? calm + 1 : 0; last = engine.requests; }
 }
 function save(doc, path, format, options) { return withText(['file://' + path, format, options], (url, kind, filter) => engine._lok_documentSaveAs(doc, url, kind, filter)); }
 function convert({ data, extension, format, filter }) {

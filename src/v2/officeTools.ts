@@ -1,4 +1,4 @@
-import { addOwnFont, canReadLocalFonts, fontFamilyOf, officeDefaults, officeReady, officeToPdf, ownFonts, removeOwnFonts, useLocalFonts, type OfficeOptions } from '../pdf/officeEngine';
+import { addOwnFont, canReadLocalFonts, expectFiles, fontFamilyOf, officeDefaults, officeReady, officeToPdf, ownFonts, removeOwnFonts, useLocalFonts, type OfficeOptions } from '../pdf/officeEngine';
 import { isOffice } from '../pdf/officeFormats';
 import { reloadForOffice } from './officeHandoff';
 
@@ -21,6 +21,7 @@ export async function convertWithDialog(files: readonly File[]): Promise<{ files
   document.body.append(dialog); dialog.showModal();
   const result: File[] = [], missing = new Set<string>(); let done = 0, current = '';
   try {
+    await expectFiles(files);
     for (const file of files) {
       if (!isOffice(file)) { result.push(file); continue; }
       current = file.name; name.textContent = file.name + (count > 1 ? ` · ${done + 1} of ${count}` : '');
