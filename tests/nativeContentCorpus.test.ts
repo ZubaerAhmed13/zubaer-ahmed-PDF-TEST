@@ -1,7 +1,7 @@
 import {beforeAll,describe,it,expect} from 'vitest';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {performance} from 'node:perf_hooks';
-import {PDFDocument,PDFName,PDFString,PDFDict,StandardFonts,degrees,pushGraphicsState,popGraphicsState,rectangle,clip,endPath,beginMarkedContent,endMarkedContent} from 'pdf-lib';
+import {PDFDocument,PDFName,PDFString,PDFDict,StandardFonts,degrees,pushGraphicsState,popGraphicsState,rectangle,clip,endPath,endMarkedContent,PDFOperator,PDFOperatorNames} from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {createNativePdfium,type NativePdfium} from '../src/pdf/nativePdfium';
@@ -38,17 +38,17 @@ describe('30-document native content preservation corpus',()=>{
     if(index%4===3)expect(saved.getForm().getTextField('customer').getText()).toBe('Preserved value');
     expect(bytes).toEqual(before);expect(performance.now()-started).toBeLessThan(20000);
   });
-  for(const mode of ['grouped','clipped','tagged','signed'] as const)it(`guards ${mode} source content without changing the input`,async()=>{
+  for(const mode of ['grouped','clipped','spoken','signed'] as const)it(`guards ${mode} source content without changing the input`,async()=>{
     const doc=await PDFDocument.create(),page=doc.addPage([500,700]);
     if(mode==='grouped'){
       const inner=await PDFDocument.create(),p=inner.addPage([200,100]);p.drawText('Grouped text');
       const embedded=await doc.embedPage(p);page.drawPage(embedded,{x:50,y:500});
     }else{
       if(mode==='clipped')page.pushOperators(pushGraphicsState(),rectangle(50,610,80,30),clip(),endPath());
-      if(mode==='tagged')page.pushOperators(beginMarkedContent('Span'));
+      if(mode==='spoken')page.pushOperators(PDFOperator.of(PDFOperatorNames.BeginMarkedContentSequence,[PDFName.of('Span'),doc.context.obj({ActualText:PDFString.of('Spoken text')}) as never]));
       page.drawText('Original source text',{x:50,y:620,size:18});
       if(mode==='clipped')page.pushOperators(popGraphicsState());
-      if(mode==='tagged')page.pushOperators(endMarkedContent());
+      if(mode==='spoken')page.pushOperators(endMarkedContent());
       if(mode==='signed'){
         const sig=doc.context.register(doc.context.obj({Type:'Sig',Filter:'Adobe.PPKLite',SubFilter:'adbe.pkcs7.detached',ByteRange:[0,1,2,3],Contents:PDFString.of('placeholder')}));
         const field=doc.context.register(doc.context.obj({FT:'Sig',T:PDFString.of('Signature1'),V:sig}));doc.catalog.set(PDFName.of('AcroForm'),doc.context.obj({Fields:[field]}));

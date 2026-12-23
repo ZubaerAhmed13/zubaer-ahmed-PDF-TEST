@@ -58,7 +58,7 @@ test('leaving a phone tool with unsaved edits asks first, and Back returns to th
 test('existing text on the page opens a small sheet and is changed in place',async({page})=>{
   await page.setViewportSize({width:390,height:844});await page.goto(base+'#/tools/edit-pdf');await page.locator('[data-file-input]').setInputFiles(await pdf('Notice',[400]));
   await page.getByRole('button',{name:/Select existing text: Notice page 1/}).click();const field=page.getByLabel('Existing text',{exact:true});await expect(field).toBeVisible();await audit(page);
-  await field.fill('Notice changed');await page.getByRole('button',{name:'Apply source text'}).click();
+  await field.fill('Notice changed');await page.getByRole('button',{name:'Apply change'}).click();
   await expect(page.locator('[data-options-pane]')).not.toHaveClass(/opened/);await expect(page.locator('[data-native-preview-status]')).toHaveText('Source changes previewed');
   await page.locator('[data-run]').click();await expect(page.locator('.df2-result')).toBeVisible();expect((await PDFDocument.load(await saved(page))).getPageCount()).toBe(1);
 });

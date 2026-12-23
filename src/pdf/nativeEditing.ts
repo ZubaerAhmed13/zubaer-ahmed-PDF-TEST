@@ -2,9 +2,11 @@ import {PDFDocument} from 'pdf-lib';
 import wasmUrl from '@embedpdf/pdfium/pdfium.wasm?url';
 import {applyDirectEdit,frameFor,inspectDirectEdit} from './directEdit';
 import {inspectDocument} from './documentInspection';
-import type {EditPlan} from './editModel';
+import type {EditPlan,PageFrame} from './editModel';
 import type {InputFile,OperationResult} from './types';
-import type {NativeEditPlan,ResolvedNativePlan} from './nativeModel';
+import type {NativeEditPlan,NativeLayoutChange,ResolvedNativePlan} from './nativeModel';
+import type {EditFont} from './editFonts';
+import {shiftAnnotations} from './moveAnnotations';
 import type {NativePdfium} from './nativePdfium';
 import {encodedImageDimensions,nativeEditError} from './nativeModel';
 
@@ -49,6 +51,17 @@ async function resolve(plan:NativeEditPlan):Promise<ResolvedNativePlan>{
   }
   return {fingerprint:plan.fingerprint,edits};
 }
+/** Links, comments and form fields follow the text that they belong to. */
+async function moveAnnotations(source:Uint8Array,output:Uint8Array,layout:NativeLayoutChange,frames:PageFrame[],fingerprint:string):Promise<Uint8Array>{
+  const pages=[...new Set(Object.keys(layout.moved).map(id=>Number(id.split(':')[0])))],doc=await PDFDocument.load(output,{updateMetadata:false});let changed=false;
+  for(const page of pages){
+    if(!doc.getPage(page-1).node.Annots()?.size())continue;
+    const before=await(await engine()).inspect(source,page,frames[page-1]!);if(before.fingerprint!==fingerprint)continue;
+    const steps=before.objects.flatMap(object=>{const now=layout.moved[object.id];return now?[{from:object.rect,dx:now.x-object.rect.x,dy:now.y-object.rect.y}]:[];});
+    changed=shiftAnnotations(doc,page,frames[page-1]!,steps)||changed;
+  }
+  return changed?doc.save():output;
+}
 export async function inspectNativeContent(files:InputFile[],options:Record<string,unknown>):Promise<OperationResult>{
   const {bytes,frames}=await source(files),page=Number(options.page),frame=frames[page-1];
   if(!Number.isInteger(page)||!frame)throw nativeEditError('Choose an existing page.');
@@ -64,10 +77,17 @@ export async function previewNativeContent(files:InputFile[],options:Record<stri
     if(!response.ok)throw nativeEditError('The DocFlow source font is unavailable. Reconnect and retry.');
     font=new Uint8Array(await response.arrayBuffer());
   }
-  const output=await(await engine()).apply(bytes,resolved,frames,font);
-  const edited={name:'edited.pdf',type:'application/pdf',buffer:output.slice().buffer};
+  const worker=await engine(),fonts=new Map<EditFont,Uint8Array>();
+  await Promise.all((await worker.editFonts(bytes,resolved,frames)).map(async name=>{
+    const response=await fetch(`${import.meta.env.BASE_URL}edit-fonts/${name}.ttf`);
+    if(!response.ok)throw nativeEditError('A matching font is unavailable. Reconnect and retry.');
+    fonts.set(name,new Uint8Array(await response.arrayBuffer()));
+  }));
+  const {bytes:output,layout}=await worker.applyWithLayout(bytes,resolved,frames,font,fonts);
+  const moved=Object.keys(layout.moved).length?await moveAnnotations(bytes,output,layout,frames,plan.fingerprint):output;
+  const edited={name:'edited.pdf',type:'application/pdf',buffer:moved.slice().buffer};
   const canvas=options.hideEditableHighlights===true?await inspectDirectEdit([edited],{limitHighlights:true}):null;
-  return {outputs:[canvas?.outputs[0]??edited],info:{nativeChanges:plan.edits.length}};
+  return {outputs:[canvas?.outputs[0]??edited],info:{nativeChanges:plan.edits.length,nativeLayout:JSON.stringify(layout)}};
 }
 export async function applyEditorChanges(files:InputFile[],options:Record<string,unknown>):Promise<OperationResult>{
   const plan=options.plan as EditPlan;

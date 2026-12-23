@@ -7,6 +7,7 @@ import {boxAround,isDragShape,isStickyTool,isTextMark,lineParts,markNames,paintM
 import {markedLines,wordAt,type Word} from './pageWords';
 import {V2NativeEditor} from './nativeEditor';
 import type {NativeEditPlan} from '../pdf/nativeModel';
+import type {MovedArea} from '../pdf/moveAnnotations';
 
 type Kind=EditObject['kind'];
 const kinds:[Kind,string][]=[
@@ -88,7 +89,7 @@ export class V2PageEditor {
       editor.frames=JSON.parse(String(inspection.info?.frames??'[]')) as PageFrame[];
       editor.preserved=mode==='edit'?Number(inspection.info?.preservedHighlights??0):0;
       editor.font=font;
-      if(mode==='edit')editor.native=new V2NativeEditor(paper,canvas,host,file,draft,(source,preview)=>editor.commitSource(source,preview),inspection.outputs.length>0);
+      if(mode==='edit')editor.native=new V2NativeEditor(paper,canvas,host,file,draft,(source,preview,moves)=>editor.commitSource(source,preview,moves),inspection.outputs.length>0);
       editor.paintPanel();
       editor.paint();
       return editor;
@@ -158,8 +159,14 @@ export class V2PageEditor {
     this.paintProperties();
     if(final)this.commit();
   }
-  private commitSource(source:NativeEditPlan,preview:ArrayBuffer):void{
+  private commitSource(source:NativeEditPlan,preview:ArrayBuffer,moves:{page:number;areas:MovedArea[]}):void{
     const candidate=this.history.current;candidate.source=source;
+    // Marks on text, and comments that were already in the document, stay with the words they belong to.
+    for(const object of candidate.objects)if(object.page===moves.page&&(object.originalId||isTextMark(object.kind))){
+      let best:MovedArea|undefined,most=0;
+      for(const area of moves.areas){const width=Math.min(object.x+object.width,area.from.x+area.from.width)-Math.max(object.x,area.from.x),height=Math.min(object.y+object.height,area.from.y+area.from.height)-Math.max(object.y,area.from.y);if(width>0&&height>0&&width*height>most){most=width*height;best=area;}}
+      if(best){object.x+=best.dx;object.y+=best.dy;}
+    }
     // Accept the complete plan before changing the plan used by export.
     this.history.commit(candidate);this.plan=this.history.current;this.commit(preview);
   }

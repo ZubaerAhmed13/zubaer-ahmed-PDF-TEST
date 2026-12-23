@@ -104,7 +104,7 @@ function toolOptions(id:string):string{
     case 'repair-pdf': return `<p class="df2-organize-warning">Attempts to recover damaged PDF cross-references and rewrite structure. This cannot reconstruct missing text, images, or irreparably damaged pages.</p>`;
     case 'text-search': return field('query','Search phrase (optional)','')+`<p class="df2-organize-warning">Find text that is already selectable in the PDF and export plain text and Markdown. Scanned pages require OCR. The PDF itself is not modified.</p>`;
     case 'compare': return select('mode','Comparison',[['both','Text + visual'],['text','Text only'],['visual','Visual only']])+select('maxPages','Check first pages',[['10','10 pages'],['20','20 pages'],['35','35 pages'],['50','50 pages']])+`<p class="df2-organize-warning">Upload exactly two PDFs, A then B. Matches are heuristic; visually small edits may not be detected. Reports are for review, not legal certification.</p>`;
-    case 'pdf-to-images': return select('format','Format',[['docx','Word document (.docx)'],['xlsx','Excel workbook (.xlsx)'],['pptx','PowerPoint presentation (.pptx)'],['png','PNG image · lossless'],['jpeg','JPG image · smaller'],['text','Text · TXT and Markdown']])+'<p class="df2-organize-warning" data-export-office></p><div class="df2-export-images" data-export-images>'+select('scale','Image resolution',[['1','Standard · 1×'],['1.5','High · 1.5×'],['2','Very high · 2×']])+select('imageOutput','Save as',[['zip','One ZIP file'],['files','Separate images (up to 30)']])+'</div><div class="df2-export-images" data-export-pages>'
+    case 'pdf-to-images': return select('format','Format',[['docx','Word document (.docx)'],['xlsx','Excel workbook (.xlsx)'],['pptx','PowerPoint presentation (.pptx)'],['png','PNG image · lossless'],['jpeg','JPG image · smaller'],['text','Text · TXT and Markdown']])+'<p class="df2-organize-warning" data-export-office></p><div data-export-word>'+select('wordLayout','Layout',[['auto','Best match for every page'],['exact','Exact · everything keeps its place'],['flow','Flowing text · easiest to rewrite']])+'</div><div class="df2-export-images" data-export-images>'+select('scale','Image resolution',[['1','Standard · 1×'],['1.5','High · 1.5×'],['2','Very high · 2×']])+select('imageOutput','Save as',[['zip','One ZIP file'],['files','Separate images (up to 30)']])+'</div><div class="df2-export-images" data-export-pages>'
       +`<label class="df2-control">Pages to export<input name="pages" aria-describedby="df2-image-export-pages" placeholder="All pages"></label>
       <p id="df2-image-export-pages" class="df2-organize-warning">Select thumbnails or enter page ranges like 2, 4-6. A blank field exports every page. Selecting a thumbnail starts a page list.</p></div><p class="df2-organize-warning" data-export-text hidden>Exports the selectable text of the whole PDF. Scanned pages need OCR first.</p>`;
     case 'organize': return `<p class="df2-organize-warning">Arrange page cards in the document area. Reordering preserves page contents. Duplicated pages may increase file size.</p>`;
@@ -1324,7 +1324,7 @@ class DocFlowV2 {
       }else if(tool.id==='pdf-to-images'&&['docx','xlsx','pptx'].includes(String(options.format))){
         let cancelled=false;this.cancel=()=>{cancelled=true;};
         const {exportOffice}=await import('../pdf/officeExport');
-        result=await exportOffice(input[0]!.buffer,options.format as OfficeFormat,String(options.pages??''),this.files[0]!.name.replace(/\.pdf$/i,'')||'document',
+        result=await exportOffice(input[0]!.buffer,options.format as OfficeFormat,String(options.pages??''),this.files[0]!.name.replace(/\.pdf$/i,'')||'document',(['flow','exact'] as const).find(value=>value===options.wordLayout)??'auto',
           (page,pages)=>progressMessage('Converting page '+page+' of '+pages+' · '+Math.round(page*100/pages)+'%'),()=>cancelled||generation!==this.processingGeneration);
       }else if(tool.id==='pdf-to-images'){
         let cancelled=false;
@@ -1507,11 +1507,11 @@ class DocFlowV2 {
   }
   private updateExportFormat():void{
     const format=this.root.querySelector<HTMLSelectElement>('[data-options] [name=format]')?.value??'',office:Record<string,string>={
-      docx:'Text, headings, lists, tables and pictures become editable in Word. Word arranges the text itself, so check the layout afterwards.',
+      docx:'Text, headings, lists, tables and pictures become editable in Word. With “Best match”, simple pages become running text, and pages with boxes, colours or text side by side keep everything in its place.',
       xlsx:'Each page becomes a sheet. Tables keep their rows and columns, and amounts become numbers you can calculate with.',
       pptx:'Each page becomes a slide with editable text boxes on top of the page’s graphics.'};
     const show=(selector:string,on:boolean)=>{const node=this.root.querySelector<HTMLElement>(selector);if(node)node.hidden=!on;return node;};
-    show('[data-export-images]',format==='png'||format==='jpeg');show('[data-export-pages]',format!=='text');show('[data-export-text]',format==='text');
+    show('[data-export-word]',format==='docx');show('[data-export-images]',format==='png'||format==='jpeg');show('[data-export-pages]',format!=='text');show('[data-export-text]',format==='text');
     show('[data-export-office]',format in office)!.textContent=office[format]??'';
   }
   private updateFormTask():void{

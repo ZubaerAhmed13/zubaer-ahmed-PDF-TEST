@@ -109,3 +109,12 @@ Still open before publication: physical iPhone and Android checks, a manual keyb
 - **Redaction:** finds a word and marks each match. Up to 500 areas.
 - **Not included:** sending documents to other people for signature, certificate signatures, AI answers, and creating PDFs from Office files in the public version. They need accounts, certificates or a server.
 - **Not checked:** physical phones, Microsoft Office, and Adobe Acrobat itself.
+
+## Paragraph editing and exact Word layout (23 December 2026)
+
+- **Edit PDF:** existing text is edited as whole paragraphs. Longer or shorter text rearranges its lines, keeps bold and italic parts, and moves the content below it on the same page, including tables, pictures, links, comments and form fields. Size, colour and alignment can be changed. When the original font lacks a letter, a matching font is used and the editor says so. Documents with structure tags (Word, LibreOffice, Chrome) can now be edited; before, their text was locked.
+- **Limits:** text does not flow onto the next page. The editor refuses a change that does not fit on the page. Text in a drawn box moves only what is in the same box, and table cells never move their neighbours; the editor warns when text reaches the edge of its box or cell.
+- **Export to Word:** a new Layout choice. *Best match* decides for every page: simple pages become running text; pages with coloured areas, boxes, turned text or text side by side keep every block at its place in text boxes. *Exact* and *Flowing text* force one way. Tables keep merged cells, shading and line colours.
+- **Measured:** six complex sample pages (newsletter, CV, invoice, flyer, form, brochure) were exported and rendered with LibreOffice 24.2. Before, words stood 11 to 223 points (median per page) away from their place, and the brochure grew from one page to three. Now the median is at most 0.3 points and the page count is unchanged. Three simpler documents with running text or an unlined table are within 1.5 points, and a ten-page document within 0.9.
+- **Format check:** the exported files passed a check against the Office Open XML schemas. Microsoft Word itself was not available, so the result there is not confirmed.
+- **Excel:** merged table cells stay merged. Office files no longer list empty folders, which some cloud services refuse.

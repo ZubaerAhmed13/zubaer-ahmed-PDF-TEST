@@ -31,7 +31,7 @@ export async function writePptx(pages: readonly OfficePage[], title: string): Pr
     };
     for (const block of page.layout.blocks) {
       if (block.kind === 'paragraph') paragraph(block);
-      else if (block.kind === 'table') for (const row of block.rows) row.forEach((cell, c) => { if (cell.lines.length) for (const part of paragraphsOf([...cell.lines].sort((a, b) => a.baseline - b.baseline), { ...union(cell.lines), x: block.columns[c]!.x, width: block.columns[c]!.width }, page.body)) textBox(part.lines, part, cell.align, part.size); });
+      else if (block.kind === 'table') for (const row of block.rows) row.forEach((cell, c) => { if (cell.lines.length) for (const part of paragraphsOf([...cell.lines].sort((a, b) => a.baseline - b.baseline), { ...union(cell.lines), x: block.columns[c]!.x, width: block.columns.slice(c, c + (cell.span ?? 1)).reduce((sum, item) => sum + item.width, 0) }, page.body)) textBox(part.lines, part, cell.align, part.size); });
     }
     for (const item of page.rotated) {
       // PowerPoint turns a box around its middle, so the middle of the turned text is found first.

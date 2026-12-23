@@ -36,6 +36,8 @@ export interface NativeObject {
   rect: Rect;
   text?: string;
   font?: string;
+  /** Baseline start, advance width and look of upright text, in PDF points. */
+  style?: { x: number; y: number; width: number; size: number; bold: boolean; italic: boolean; serif: boolean; mono: boolean; color: string };
   editable: boolean;
   reason?: string;
 }
@@ -44,17 +46,33 @@ export interface NativeInspection {
   page: number;
   frame: PageFrame;
   objects: NativeObject[];
+  /** Text objects joined into the paragraphs that a reader sees. */
+  paragraphs: NativeParagraph[];
 }
+export interface NativeParagraph {
+  /** The first source object of the paragraph. */
+  id: string; ids: string[]; text: string; rect: Rect; editable: boolean; reason?: string;
+  /** Which source object each part of the text comes from. */
+  runs: { id: string; start: number; end: number }[];
+  /** First-line and following left edge, right edge, first baseline and line distance in PDF points. */
+  first: number; left: number; right: number; limit: number; baseline: number; leading: number; lines: number; size: number; color: string; align: 'left' | 'center' | 'right' | 'justify';
+  /** Horizontal range of the column that the paragraph stands in. */
+  zone: { left: number; right: number; /** Other text stands beside this one. In even text columns only the column moves; beside other blocks everything moves from the first shared row on. */ column?: 'text' | 'block'; /** Lower edge of a table cell, whose surroundings never move. */ cell?: number };
+}
+/** What moved on the page, so that the outlines follow. Rectangles are in display points. */
+export interface NativeLayoutChange { paragraphs: Record<string, Rect>; moved: Record<string, Rect>; substituted: string[]; /** Paragraphs that now reach other content, because it could not move. */ crowded: string[] }
+export interface ParagraphChange { id: string; kind: 'paragraph'; text: string; font: 'original' | 'similar'; size?: number; color?: string; align?: NativeParagraph['align']; /** Text below makes room when the paragraph grows. */ push?: boolean }
 type TextChange = { id: string; kind: 'text'; text: string; font: 'original' | 'docflow' };
 type RemoveChange = { id: string; kind: 'remove' };
 export interface NativeEditPlan {
   fingerprint: string;
-  edits: (TextChange | RemoveChange | { id: string; kind: 'image'; data: string })[];
+  edits: (TextChange | RemoveChange | ParagraphChange | { id: string; kind: 'image'; data: string })[];
+  layout?: NativeLayoutChange;
 }
 export interface NativeRaster { width: number; height: number; rgba: Uint8Array }
 export interface ResolvedNativePlan {
   fingerprint: string;
-  edits: (TextChange | RemoveChange | { id: string; kind: 'image'; image: NativeRaster })[];
+  edits: (TextChange | RemoveChange | ParagraphChange | { id: string; kind: 'image'; image: NativeRaster })[];
 }
 export function validateNativePlan(plan: ResolvedNativePlan): void {
   if (!plan || !/^[a-f0-9]{64}$/.test(plan.fingerprint) || !Array.isArray(plan.edits) || plan.edits.length > 1000)
@@ -69,6 +87,10 @@ export function validateNativePlan(plan: ResolvedNativePlan): void {
       if (typeof edit.text !== 'string' || !edit.text.length || edit.text.length > 10000 || [...edit.text].some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127))
         throw nativeEditError('Use one line of 1–10,000 characters. Remove an object to delete its text.');
       if (edit.font !== 'original' && edit.font !== 'docflow') throw nativeEditError('Choose a supported source font.');
+      budget += edit.text.length * 2;
+    } else if (edit.kind === 'paragraph') {
+      if (typeof edit.text !== 'string' || !edit.text.trim() || edit.text.length > 10000 || [...edit.text].some(c => c !== '\n' && (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127))) throw nativeEditError('Use 1–10,000 characters. Use Remove to delete the whole paragraph.');
+      if (edit.font !== 'original' && edit.font !== 'similar' || edit.size !== undefined && !(edit.size >= 3 && edit.size <= 200) || edit.color !== undefined && !/^#[0-9a-f]{6}$/i.test(edit.color) || edit.align !== undefined && !['left', 'center', 'right', 'justify'].includes(edit.align)) throw nativeEditError('Invalid paragraph settings.');
       budget += edit.text.length * 2;
     } else if (edit.kind === 'image') {
       const image = edit.image;

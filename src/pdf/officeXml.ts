@@ -6,7 +6,7 @@ export const contentTypes = (overrides: [string, string][]): string => `${HEAD}<
 export const coreProperties = (title: string): string => { const now = new Date().toISOString().slice(0, 19) + 'Z'; return `${HEAD}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xml(title)}</dc:title><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`; };
 export async function zipOffice(files: Record<string, string | Uint8Array>): Promise<Blob> {
   const { default: JSZip } = await import('jszip'), zip = new JSZip();
-  // Readers expect the list of parts first.
-  for (const name of ['[Content_Types].xml', ...Object.keys(files).filter(key => key !== '[Content_Types].xml')]) zip.file(name, files[name]!, { compression: /\.(png|jpeg)$/.test(name) ? 'STORE' : 'DEFLATE' });
+  // Readers expect the list of parts first, and some refuse a file that lists its folders.
+  for (const name of ['[Content_Types].xml', ...Object.keys(files).filter(key => key !== '[Content_Types].xml')]) zip.file(name, files[name]!, { compression: /\.(png|jpeg)$/.test(name) ? 'STORE' : 'DEFLATE', createFolders: false });
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
 }
