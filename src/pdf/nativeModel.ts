@@ -57,7 +57,7 @@ export interface NativeParagraph {
   /** First-line and following left edge, right edge, first baseline and line distance in PDF points. */
   first: number; left: number; right: number; limit: number; baseline: number; leading: number; lines: number; size: number; color: string; align: 'left' | 'center' | 'right' | 'justify';
   /** Horizontal range of the column that the paragraph stands in. */
-  zone: { left: number; right: number; /** Text stands beside this column, so only the column moves. */ column?: boolean };
+  zone: { left: number; right: number; /** Other text stands beside this one. In even text columns only the column moves; beside other blocks everything moves from the first shared row on. */ column?: 'text' | 'block'; /** Lower edge of a table cell, whose surroundings never move. */ cell?: number };
 }
 /** What moved on the page, so that the outlines follow. Rectangles are in display points. */
 export interface NativeLayoutChange { paragraphs: Record<string, Rect>; moved: Record<string, Rect>; substituted: string[]; /** Paragraphs that now reach other content, because it could not move. */ crowded: string[] }

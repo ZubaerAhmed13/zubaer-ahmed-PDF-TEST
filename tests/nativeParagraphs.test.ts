@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { PDFDocument, StandardFonts, beginMarkedContent, degrees, endMarkedContent, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { PDFDocument, StandardFonts, beginMarkedContent, degrees, rgb, endMarkedContent, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { createNativePdfium, type NativePdfium } from '../src/pdf/nativePdfium';
@@ -91,5 +91,25 @@ describe('paragraph editing', () => {
     const bytes = await doc.save(), title = await change(bytes, 'Original', () => ({ text: 'A much longer title for the page', font: 'original' })), beside = await change(bytes, 'Beside', () => ({ text: 'Beside a picture there is less space', font: 'original' }));
     expect((await read(title.bytes)).filter(item => item.y > 500)).toHaveLength(1);
     const lines = (await read(beside.bytes)).filter(item => item.y < 500); expect(lines.length).toBeGreaterThan(1); for (const line of lines) expect(line.right).toBeLessThan(220);
+  });
+  it('keeps text inside its box, moves only what belongs to it, and leaves table cells in place', async () => {
+    const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), page = doc.addPage([500, 700]), put = (text: string, x: number, y: number, size = 11) => page.drawText(text, { x, y, size, font });
+    page.drawRectangle({ x: 320, y: 420, width: 140, height: 220, color: rgb(.9, .94, .99) });
+    put('Dates to remember', 332, 615); put('4 March: meeting', 332, 590); put('18 March: water off', 332, 560); put('House office', 332, 530); put('Room 3', 332, 516); put('10115 Berlin', 332, 502);
+    for (let i = 0; i < 8; i++) put(`Main text line ${i} runs beside the box`, 40, 625 - i * 15);
+    // A drawn table with two rows below both.
+    for (const y of [380, 350, 320]) page.drawLine({ start: { x: 40, y }, end: { x: 460, y }, thickness: 1 }); for (const x of [40, 250, 460]) page.drawLine({ start: { x, y: 320 }, end: { x, y: 380 }, thickness: 1 });
+    put('First cell', 48, 362); put('12.00', 420, 362); put('Second cell', 48, 332); put('14.00', 420, 332);
+    page.drawRectangle({ x: 150, y: 100, width: 200, height: 120, color: rgb(.4, .17, .57) }); put('Club', 250 - font.widthOfTextAtSize('Club', 20) / 2, 165, 20);
+    const bytes = await doc.save(), before = await read(bytes), where = (items: Awaited<ReturnType<typeof read>>, text: string) => items.find(item => item.text.includes(text))!;
+    const meeting = await change(bytes, '4 March', item => ({ text: item.text + ' with coffee and cake for everybody', font: 'original' })), after = await read(meeting.bytes);
+    for (const item of after.filter(entry => entry.x > 320 && entry.y > 420)) expect(item.right).toBeLessThan(460);
+    expect(where(before, '18 March').y - where(after, '18 March').y).toBeGreaterThan(8); for (const text of ['Main text line 7', 'First cell', 'Club']) expect(where(after, text).y).toBeCloseTo(where(before, text).y, 1);
+    expect(meeting.layout.crowded).toEqual([]);
+    // Lines that their author ended stay separate lines.
+    expect(meeting.inspection.paragraphs.some(item => item.text.includes('House office\nRoom 3\n10115 Berlin') || item.text === 'Room 3')).toBe(true);
+    const cell = await change(bytes, 'First cell', () => ({ text: 'A cell with a text that is far too long for the space of its own row in this table', font: 'original' })), cells = await read(cell.bytes);
+    const place = cell.layout.paragraphs[cell.paragraph.id]!; expect(place.x + place.width).toBeLessThan(250); expect(cell.layout.crowded).toEqual([cell.paragraph.id]); expect(where(cells, 'Second cell').y).toBeCloseTo(332, 1);
+    const title = where(await read((await change(bytes, 'Club', () => ({ text: 'Club House', font: 'original' }))).bytes), 'Club House'); expect((title.x + title.right) / 2).toBeCloseTo(250, 0);
   });
 });

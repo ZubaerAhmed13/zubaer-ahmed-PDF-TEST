@@ -299,7 +299,7 @@ export function layoutPage(pieces: readonly Piece[], pictures: readonly Box[], r
   return { blocks, zones, left: whole.x, right: right(whole), top: whole.y, bottom: bottom(whole) };
 }
 /** A block of text that stands on its own, with its paragraphs. */
-export interface Frame extends Box { paragraphs: Paragraph[] }
+export interface Frame extends Box { paragraphs: Paragraph[]; /** Part of an even column of running text. */ column?: boolean; /** Smallest drawn box around the text. */ box?: Box }
 export interface FreeLayout { frames: Frame[]; tables: Table[]; /** Whether text stands side by side outside of tables and even columns. */ scattered: boolean }
 /** Groups text by its position only, so every block can keep its exact place on the page. */
 export function freeLayout(pieces: readonly Piece[], rules: Rules, fills: readonly Box[], body: number): FreeLayout {
@@ -325,7 +325,7 @@ export function freeLayout(pieces: readonly Piece[], rules: Rules, fills: readon
     if (last && row.segments.includes(last) && /^([•◦▪‣·●○■□–—*➢➤✓✔-]|\(?(\d{1,3}|[a-zA-Z]|[ivxIVX]{1,5})[.)])$/u.test(textOf(last)) && segment.x - right(last) < 40) lines[lines.length - 1] = segmentOf([...last.pieces, { ...segment.pieces[0]!, text: '\t' + segment.pieces[0]!.text }, ...segment.pieces.slice(1)]);
     else lines.push(segment);
   }
-  const inside = lines.map(line => fills.map((fill, i) => (holds(fill, line) ? i : -1)).filter(i => i >= 0).join());
+  const inside = lines.map(line => fills.map((fill, i) => (holds(fill, line) && fill.x < line.x + 1 && right(fill) > right(line) - 1 && (fill.x < line.x - 2 || right(fill) > right(line) + 2) ? i : -1)).filter(i => i >= 0).join());
   const over = (a: Box, b: Box): number => Math.min(right(a), right(b)) - Math.max(a.x, b.x);
   const next = lines.map((line, i) => { let best = -1, others = 0; lines.forEach((other, k) => { if (k === i || other.baseline < line.baseline + Math.min(line.size, other.size) * .4 || over(line, other) < Math.min(line.width, other.width, 24) * .3) return; if (best < 0 || other.baseline < lines[best]!.baseline - other.size * .4) { best = k; others = 0; } else if (Math.abs(other.baseline - lines[best]!.baseline) <= other.size * .4) others++; }); return others ? -1 : best; });
   const before = lines.map((line, i) => { let best = -1, others = 0; lines.forEach((other, k) => { if (k === i || other.baseline > line.baseline - Math.min(line.size, other.size) * .4 || over(line, other) < Math.min(line.width, other.width, 24) * .3) return; if (best < 0 || other.baseline > lines[best]!.baseline + other.size * .4) { best = k; others = 0; } else if (Math.abs(other.baseline - lines[best]!.baseline) <= other.size * .4) others++; }); return others ? -1 : best; });
@@ -341,6 +341,7 @@ export function freeLayout(pieces: readonly Piece[], rules: Rules, fills: readon
   const count = (frame: Frame): number => frame.paragraphs.reduce((sum, item) => sum + item.lines.length, 0);
   // Even columns of running text, and lines with something at the right edge, also work as flowing text.
   const columns = areasOf(lines).filter(area => area.set), place = (frame: Frame): string | undefined => { const line = frame.paragraphs[0]!.lines[0]!, area = columns.find(item => item.segments.some(segment => segment.baseline === line.baseline && segment.x <= line.x + 1 && right(segment) >= line.x)); return area && area.set + '/' + area.column; };
+  for (const frame of frames) { frame.column = place(frame) !== undefined; const around = fills.filter(fill => fill.x < frame.x + 1 && fill.y < frame.y + 2 && right(fill) > right(frame) - 1 && bottom(fill) > bottom(frame) - 2).sort((a, b) => a.width * a.height - b.width * b.height)[0]; if (around) frame.box = around; }
   const scattered = frames.some((a, i) => frames.some((b, k) => k > i && count(a) + count(b) > 3 && Math.min(count(a), count(b)) > 1 && Math.min(bottom(a), bottom(b)) - Math.max(a.y, b.y) > 4 && (place(a) === undefined || place(b) === undefined)));
   return { frames, tables, scattered };
 }

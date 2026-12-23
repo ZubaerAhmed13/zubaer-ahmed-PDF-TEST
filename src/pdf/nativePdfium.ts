@@ -3,7 +3,7 @@ import fontkit from '@pdf-lib/fontkit';
 import { checkText } from './directEdit';
 import { toDisplay, type PageFrame, type Rect } from './editModel';
 import { similarFont, type EditFont } from './editFonts';
-import { buildParagraphs, flowText, styleText, textRect } from './nativeParagraphs';
+import { buildParagraphs, flowText, styleText, textRect, type PageShapes } from './nativeParagraphs';
 import { nativeEditError, validateNativePlan, type NativeInspection, type NativeLayoutChange, type NativeObject, type NativeParagraph, type ParagraphChange, type ResolvedNativePlan } from './nativeModel';
 
 export interface NativePdfium {
@@ -201,7 +201,7 @@ export async function createNativePdfium(wasmBinary: Uint8Array): Promise<Native
         const count = p.FPDFPage_CountObjects(page);
         if (count > 10000) throw nativeEditError('This page exceeds the 10,000 source-object inspection limit.');
         const objects = Array.from({length: count}, (_, i) => describe(p.FPDFPage_GetObject(page, i), i, pageNumber, text, frame));
-        return { fingerprint: hash, page: pageNumber, frame, objects, paragraphs: buildParagraphs(objects, frame) };
+        return { fingerprint: hash, page: pageNumber, frame, objects, paragraphs: buildParagraphs(objects, frame, shapesOf(page)) };
       }));
     },
     async apply(source, plan, frames, fontBytes) { return (await rewrite(source, plan, frames, fontBytes, new Map())).bytes; },
@@ -210,7 +210,7 @@ export async function createNativePdfium(wasmBinary: Uint8Array): Promise<Native
       const pages = [...new Set(plan.edits.filter(edit => edit.kind === 'paragraph').map(edit => Number(edit.id.split(':')[0])))]; if (!pages.length) return [];
       return withDocument(source, doc => [...new Set(pages.flatMap(number => withPage(doc, number, (page, text) => {
         const objects = Array.from({length: p.FPDFPage_CountObjects(page)}, (_, i) => describe(p.FPDFPage_GetObject(page, i), i, number, text, frames[number - 1]!)), changed = new Set(plan.edits.map(edit => edit.id));
-        const ids = new Set(buildParagraphs(objects, frames[number - 1]!).filter(paragraph => changed.has(paragraph.id)).flatMap(paragraph => paragraph.ids));
+        const ids = new Set(buildParagraphs(objects, frames[number - 1]!, shapesOf(page)).filter(paragraph => changed.has(paragraph.id)).flatMap(paragraph => paragraph.ids));
         return objects.filter(object => ids.has(object.id) && object.style).map(object => similarFont({ name: object.font ?? '', ...object.style! }));
       })))]);
     },
@@ -262,7 +262,7 @@ export async function createNativePdfium(wasmBinary: Uint8Array): Promise<Native
             const frame = frames[number - 1]!, areas: Rect[] = [], texts = new Map<number, { text: string; paragraph?: string }>();
             pictures.set(number, { before: picture(page), areas });
             const pageEdits = plan.edits.filter(e => Number(e.id.split(':')[0]) === number), rewrites = pageEdits.filter((e): e is ParagraphChange => e.kind === 'paragraph');
-            const objects = rewrites.length ? Array.from({length: p.FPDFPage_CountObjects(page)}, (_, i) => describe(p.FPDFPage_GetObject(page, i), i, number, textPage, frame)) : [], live = objects.map((_, i) => p.FPDFPage_GetObject(page, i)), paragraphs = rewrites.length ? buildParagraphs(objects, frame) : [];
+            const objects = rewrites.length ? Array.from({length: p.FPDFPage_CountObjects(page)}, (_, i) => describe(p.FPDFPage_GetObject(page, i), i, number, textPage, frame)) : [], live = objects.map((_, i) => p.FPDFPage_GetObject(page, i)), paragraphs = rewrites.length ? buildParagraphs(objects, frame, shapesOf(page)) : [];
             /** Writes changed paragraphs from top to bottom, so that each one starts where the text above has left it. */
             const rewriteParagraphs = (edits: ParagraphChange[]): void => {
               const shift = new Map<string, number>(), fontOf = objects.map((object, i) => object.kind === 'text' && live[i] ? p.FPDFTextObj_GetFont(live[i]!) : 0), position = (id: string): number => Number(id.split(':')[1]);
@@ -286,7 +286,10 @@ export async function createNativePdfium(wasmBinary: Uint8Array): Promise<Native
                 const align = edit.align ?? paragraph.align, single = paragraph.lines === 1, wide = align === 'left' || align === 'justify';
                 const box = { first: paragraph.first, left: paragraph.left, right: wide || edit.align ? paragraph.limit : paragraph.right, align };
                 // A single line that is centred or stands on the right grows to both sides, or to the left.
-                if (single && !edit.align && align !== 'left') { const reach = align === 'center' ? Math.min(paragraph.first - paragraph.zone.left, paragraph.zone.right - paragraph.right) : 0; if (align === 'center' && reach > 0) { box.first = box.left = paragraph.first - reach; box.right = paragraph.right + reach; } else if (align === 'right') box.first = box.left = Math.min(paragraph.first, paragraph.zone.left); }
+                if (align === 'center' && !edit.align) {
+                  const middle = (Math.min(paragraph.first, paragraph.left) + paragraph.right) / 2, own = (paragraph.right - Math.min(paragraph.first, paragraph.left)) / 2, half = Math.max(own, Math.min(middle - paragraph.zone.left, paragraph.zone.right - middle));
+                  box.first = box.left = middle - half; box.right = middle + half;
+                } else if (single && !edit.align && align !== 'left') { if (align === 'right') box.first = box.left = Math.min(paragraph.first, paragraph.zone.left); }
                 const flow = flowText(chars, box, measure, spaced), leading = paragraph.leading * scale, top = paragraph.baseline + offset, size = paragraph.size * scale, bottom = top - (flow.lines - 1) * leading - size * .24;
                 const oldBottom = paragraph.baseline + offset - (paragraph.lines - 1) * paragraph.leading - paragraph.size * .24, created: number[] = [];
                 let at = p.FPDFPage_CountObjects(page); for (let i = 0; i < at; i++) if (p.FPDFPage_GetObject(page, i) === live[position(paragraph.ids[0]!)]!) { at = i; break; }
@@ -310,22 +313,41 @@ export async function createNativePdfium(wasmBinary: Uint8Array): Promise<Native
             };
             /** Moves what stands below a grown paragraph down. Free space between texts takes up as much of the growth as it can. */
             const makeRoom = (paragraph: NativeParagraph, edge: number, growth: number, shift: Map<string, number>): void => {
-              const left = paragraph.zone.column ? paragraph.zone.left - 9 : -Infinity, right = paragraph.zone.column ? paragraph.zone.right + 9 : Infinity, items = objects.flatMap((object, index) => { const target = live[index]; if (!target || paragraph.ids.includes(object.id)) return []; const [x1, y1, x2, y2] = objectBounds(target) as [number, number, number, number]; return [{ object, target, x1, y1, x2, y2 }]; }).filter(item => item.x2 > left && item.x1 < right);
-              const inside = items.filter(item => { const middle = (item.x1 + item.x2) / 2; return middle > left && middle < right; });
-              // Lines and frames that reach past the paragraph, such as a table border, would tear apart if only a part moved.
-              if (items.some(item => item.object.kind === 'other' && item.y2 > edge + 2 && item.y1 < edge - 2 && !(item.y2 > paragraph.baseline + paragraph.size && item.y1 < frame.y + frame.height * .12) && item.x2 > paragraph.first && item.x1 < paragraph.limit)) { if (items.some(item => item.y2 <= edge + 1 && item.y2 > edge - growth && item.x2 > paragraph.left && item.x1 < paragraph.right)) layout.crowded.push(paragraph.id); return; }
-              const below = inside.filter(item => item.y2 <= edge + paragraph.size * .35).sort((a, b) => b.y2 - a.y2), bands: { y1: number; y2: number; items: typeof below }[] = [];
+              if (paragraph.zone.cell !== undefined) { if (edge - growth < paragraph.zone.cell) layout.crowded.push(paragraph.id); return; }
+              type Item = { object: NativeObject; target: number; x1: number; y1: number; x2: number; y2: number };
+              const all = objects.flatMap((object, index): Item[] => { const target = live[index]; if (!target || paragraph.ids.includes(object.id)) return []; const [x1, y1, x2, y2] = objectBounds(target) as [number, number, number, number]; return [{ object, target, x1, y1, x2, y2 }]; });
+              const holds = (wall: Item, item: { x1: number; x2: number; y1: number; y2: number }): boolean => wall.x1 < item.x1 + 1.5 && wall.x2 > item.x2 - 1.5 && wall.y1 < item.y1 + 1.5 && wall.y2 > item.y2 - 1.5;
+              const own = { x1: Math.min(paragraph.first, paragraph.left), x2: paragraph.right, y1: edge + 1, y2: paragraph.baseline + (shift.get(paragraph.id) ?? 0) + paragraph.size * .6 };
+              let floor = frame.y + 4, frameOf: Item | undefined; const apart: Item[] = [];
+              for (const wall of all) {
+                if (wall.object.kind === 'text' || wall.y2 < edge + 2 || wall.y1 > edge - 2 || wall.x2 - wall.x1 > frame.width * .9 && wall.y2 - wall.y1 > frame.height * .85) continue;
+                if (holds(wall, own)) { if (wall.y1 + 2 > floor) { floor = wall.y1 + 2; frameOf = wall; } }
+                // Lines and frames that reach past the paragraph, such as a table border, would tear apart if only a part moved.
+                else if (wall.x2 > paragraph.first && wall.x1 < paragraph.limit) { if (all.some(item => item.y2 <= edge + 1 && item.y2 > edge - growth && item.x2 > paragraph.left && item.x1 < paragraph.right)) layout.crowded.push(paragraph.id); return; }
+                else apart.push(wall);
+              }
+              // What stands in the same box moves; what stands in another box beside the text stays.
+              const allowed = all.filter(item => item.y2 <= edge + paragraph.size * .35 && (!frameOf || holds(frameOf, item)) && !apart.some(wall => wall === item || holds(wall, item)));
+              const column = paragraph.zone.column, left = column ? paragraph.zone.left - 9 : -Infinity, reach = column ? Math.max(paragraph.zone.right, paragraph.limit) + 9 : Infinity, within = (item: Item): boolean => { const middle = (item.x1 + item.x2) / 2; return middle > left && middle < reach; };
+              let below = allowed.filter(within);
+              if (column === 'block') {
+                // From the first row that is shared with a neighbour on, both sides move together.
+                const others = allowed.filter(item => !within(item)), shared = Math.max(...below.filter(item => others.some(other => Math.abs(other.y2 - item.y2) < 2.5)).map(item => item.y2), ...others.filter(other => other.x1 < reach && other.x2 > left).map(other => other.y2), -Infinity);
+                below = [...below, ...others.filter(item => item.y2 <= shared + 2.5)];
+              }
+              below.sort((a, b) => b.y2 - a.y2); const bands: { y1: number; y2: number; items: Item[] }[] = [];
               for (const item of below) { const band = bands[bands.length - 1]; if (band && item.y2 > band.y1 + .5) { band.items.push(item); band.y1 = Math.min(band.y1, item.y1); } else bands.push({ y1: item.y1, y2: item.y2, items: [item] }); }
-              let above = edge, move = growth;
+              let above = edge, move = growth, full = edge - growth < floor;
               for (const band of bands) {
                 const gap = above - band.y2; move = Math.max(0, move - Math.max(0, gap - Math.min(gap, paragraph.leading))); above = band.y1; if (move < .5) break;
-                if (band.y1 - move < frame.y + 4) throw nativeEditError('There is not enough space left on this page for the longer text. Shorten it, choose a smaller size, or turn off “Move the text below”.');
+                if (band.y1 - move < floor) { if (!frameOf) throw nativeEditError('There is not enough space left on this page for the longer text. Shorten it, choose a smaller size, or turn off “Move the text below”.'); full = true; }
                 for (const { object, target } of band.items) {
                   areas.push(objectRect(target, frame)); p.FPDFPageObj_Transform(target, 1, 0, 0, 1, 0, -move);
                   if (p.FPDFClipPath_CountPaths(p.FPDFPageObj_GetClipPath(target)) > 0) p.FPDFPageObj_TransformClipPath(target, 1, 0, 0, 1, 0, -move);
                   const now = objectRect(target, frame); areas.push(now); layout.moved[object.id] = now; shift.set(object.id, (shift.get(object.id) ?? 0) - move);
                 }
               }
+              if (full) layout.crowded.push(paragraph.id);
             };
             const changes = pageEdits.filter(e => e.kind !== 'paragraph').map(edit => {
               const index = Number(edit.id.split(':')[1]), object = p.FPDFPage_GetObject(page, index);
@@ -396,6 +418,34 @@ export async function createNativePdfium(wasmBinary: Uint8Array): Promise<Native
         });
       });
       return { bytes: output, layout };
+  }
+  /** Straight lines and boxes that are drawn on the page, so text blocks and table cells can be told apart. */
+  function shapesOf(page: number): PageShapes {
+    const shapes: PageShapes = { horizontal: [], vertical: [], boxes: [] }; let budget = 20000;
+    const rule = (x1: number, y1: number, x2: number, y2: number): void => { const width = x2 - x1, height = y2 - y1; if (height <= 2.6 && width >= 8) shapes.horizontal.push({ x: x1, y: y1, width, height }); else if (width <= 2.6 && height >= 5) shapes.vertical.push({ x: x1, y: y1, width, height }); };
+    for (let i = 0, total = p.FPDFPage_CountObjects(page); i < total && budget > 0; i++) {
+      const object = p.FPDFPage_GetObject(page, i); if (p.FPDFPageObj_GetType(object) !== 2) continue;
+      const count = p.FPDFPath_CountSegments(object); budget -= count; if (count < 2 || count > 4000) continue;
+      const mode = alloc(8); let filled = false, stroked = false; try { if (p.FPDFPath_GetDrawMode(object, mode, mode + 4)) { filled = m.getValue(mode, 'i32') !== 0; stroked = m.getValue(mode + 4, 'i32') !== 0; } } finally { free(mode); }
+      if (!filled && !stroked) continue;
+      const [a, b, c, d, e, f] = matrix(object) as [number, number, number, number, number, number], parts: { points: [number, number][]; curved: boolean }[] = [];
+      for (let k = 0; k < count; k++) {
+        const segment = p.FPDFPath_GetPathSegment(object, k), type = p.FPDFPathSegment_GetType(segment), at = floats(2, ptr => { if (!p.FPDFPathSegment_GetPoint(segment, ptr, ptr + 4)) throw nativeEditError('Could not inspect a drawing on this page.'); }), x = at[0]!, y = at[1]!;
+        if (type === 2 || !parts.length) parts.push({ points: [], curved: false });
+        const part = parts[parts.length - 1]!; if (type === 1) part.curved = true; part.points.push([a * x + c * y + e, b * x + d * y + f]);
+        if (p.FPDFPathSegment_GetClose(segment) && part.points.length > 1) part.points.push(part.points[0]!);
+      }
+      const color = fillColor(object), white = !!color && Math.min(color[0]!, color[1]!, color[2]!) > 250;
+      for (const { points, curved } of parts) {
+        const xs = points.map(point => point[0]), ys = points.map(point => point[1]), x1 = Math.min(...xs), x2 = Math.max(...xs), y1 = Math.min(...ys), y2 = Math.max(...ys), thin = x2 - x1 <= 2.6 || y2 - y1 <= 2.6;
+        if (thin) { rule(x1, y1, x2, y2); continue; }
+        if (stroked && !curved) for (let k = 1; k < points.length; k++) { const [px, py] = points[k - 1]!, [qx, qy] = points[k]!; if (Math.abs(px - qx) < .6 || Math.abs(py - qy) < .6) rule(Math.min(px, qx), Math.min(py, qy), Math.max(px, qx), Math.max(py, qy)); }
+        const closed = points.length >= 4 && (curved || new Set(points.map(point => Math.round(point[0]))).size === 2 && new Set(points.map(point => Math.round(point[1]))).size === 2);
+        // White areas matter only on top of a colour.
+        if (closed && x2 - x1 > 12 && y2 - y1 > 8 && (stroked || filled && (!white || shapes.boxes.some(box => box.x < x1 + 1 && box.y < y1 + 1 && box.x + box.width > x2 - 1 && box.y + box.height > y2 - 1)))) shapes.boxes.push({ x: x1, y: y1, width: x2 - x1, height: y2 - y1 });
+      }
+    }
+    return shapes;
   }
   function objectBounds(object: number): number[] { return floats(4, ptr => { if (!p.FPDFPageObj_GetBounds(object, ptr, ptr + 4, ptr + 8, ptr + 12)) throw nativeEditError('Could not inspect source object bounds.'); }); }
   function objectRect(object: number, frame: PageFrame): Rect { const [x1, y1, x2, y2] = objectBounds(object) as [number, number, number, number]; return textRect(frame, x1, x2, y2, y1); }

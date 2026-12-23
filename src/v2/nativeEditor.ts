@@ -174,7 +174,7 @@ export class V2NativeEditor {
       const place=(id:string,from:NativeLayoutChange|undefined,rect:NativeObject['rect'])=>from?.moved[id]??rect,areas=inspection.objects.flatMap((object):MovedArea[]=>{const before=place(object.id,previous?.layout,object.rect),after=place(object.id,layout,object.rect);return Math.abs(before.x-after.x)+Math.abs(before.y-after.y)>.05?[{from:before,dx:after.x-before.x,dy:after.y-before.y}]:[];});
       this.commit(plan,result.outputs[0]!.buffer,{page:this.page,areas});delete this.draft.native.pending[item.id];
       const fonts=[...new Set(layout.substituted.map(name=>editFontNames[name.split('-')[0]!]))],fresh=layout.substituted.length>(previous?.layout?.substituted.length??0);
-      this.status='Source change applied.'+(fresh?' Some letters are missing in the original font, so this text uses a font that matches '+fonts.join(' and ')+'.':'')+(layout.crowded.includes(item.id)?' The text now reaches the content below it. Shorten it or choose a smaller size.':' Review the updated page.');
+      this.status='Source change applied.'+(fresh?' Some letters are missing in the original font, so this text uses a font that matches '+fonts.join(' and ')+'.':'')+(layout.crowded.includes(item.id)?' The text now reaches the edge of its box or the content below it. Shorten it or choose a smaller size.':' Review the updated page.');
     }catch(e){if(!this.destroyed&&generation===this.generation)this.status=e instanceof Error?e.message:'The source change could not be applied.';}
     finally{if(!this.destroyed&&generation===this.generation){this.operation=null;this.applying=false;this.paint();}}
   }
