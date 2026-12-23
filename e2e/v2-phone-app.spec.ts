@@ -39,7 +39,8 @@ test('a phone opens a document from Home, edits it, saves it and finds both unde
   await page.locator('[data-run]').click();await expect(page.locator('.df2-result')).toBeVisible();await audit(page);
   const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
   const loaded=await getDocument({data:new Uint8Array(await saved(page))}).promise;
-  try{expect((await(await loaded.getPage(1)).getTextContent()).items.map(item=>'str'in item?item.str:'').join(' ')).toContain('Typed on a phone');}finally{await loaded.destroy();}
+  // The editor opened on the page that was being read.
+  try{expect((await(await loaded.getPage(2)).getTextContent()).items.map(item=>'str'in item?item.str:'').join(' ')).toContain('Typed on a phone');}finally{await loaded.destroy();}
   await page.getByRole('button',{name:'Open document'}).click();await expect(page).toHaveURL(/preview\/work$/);await expect(page.locator('.ph-page canvas').first()).toBeVisible();
   await page.getByRole('button',{name:'Back',exact:true}).click();
   await expect(page.locator('.ph-file')).toHaveCount(2);expect(dialogs).toEqual([]);
@@ -50,7 +51,7 @@ test('leaving a phone tool with unsaved edits asks first, and Back returns to th
   await bar(page).getByRole('button',{name:'Edit',exact:true}).click();await expect(page.locator('[data-run]')).toBeEnabled();
   await page.goBack();await expect(page).toHaveURL(/preview\/work$/);await expect(page.locator('.ph-page canvas').first()).toBeVisible();
   await bar(page).getByRole('button',{name:'Edit',exact:true}).click();await expect(page.locator('[data-run]')).toBeEnabled();
-  await bar(page).getByRole('button',{name:'Shape'}).press('Enter');await expect(page.locator('[data-edit-id]')).toHaveCount(1);
+  await bar(page).getByRole('button',{name:'Add text'}).press('Enter');await expect(page.locator('[data-edit-id]')).toHaveCount(1);
   page.once('dialog',dialog=>void dialog.dismiss());await page.getByRole('button',{name:'Back',exact:true}).click();await expect(page.locator('[data-edit-id]')).toHaveCount(1);
   page.once('dialog',dialog=>void dialog.accept());await page.getByRole('button',{name:'Back',exact:true}).click();await expect(page).toHaveURL(/preview\/work$/);
 });
@@ -73,7 +74,7 @@ test('phone page organizer selects, rotates, duplicates and deletes several page
 });
 test('Export PDF returns separate images or the text of the document',async({page})=>{
   await page.goto(base+'#/tools/pdf-to-images');await page.locator('[data-file-input]').setInputFiles(await pdf('Report',[400,400]));
-  await page.locator('select[name=imageOutput]').selectOption('files');await page.locator('[data-run]').click();await expect(page.locator('.df2-output')).toHaveCount(2);
+  await page.locator('select[name=format]').selectOption('png');await page.locator('select[name=imageOutput]').selectOption('files');await page.locator('[data-run]').click();await expect(page.locator('.df2-output')).toHaveCount(2);
   expect((await saved(page)).subarray(1,4).toString()).toBe('PNG');
   await page.getByRole('button',{name:'Return to editing'}).click();await page.getByRole('combobox',{name:'Format',exact:true}).selectOption('text');await expect(page.locator('[name=scale]')).toBeHidden();
   await page.locator('[data-run]').click();await expect(page.locator('.df2-output').first()).toContainText('extracted-text.txt');expect((await saved(page)).toString()).toContain('Report page 2');

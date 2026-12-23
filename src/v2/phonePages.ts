@@ -17,7 +17,7 @@ export class PhonePages{
   private current:number;
   private frame=0;
   private readonly document:PDFDocumentProxy;
-  constructor(private stage:HTMLElement,controller:PreviewController,page:number,private zoom:number,private onPage:(page:number)=>void,private onFirst:(canvas:HTMLCanvasElement)=>void=()=>{}){
+  constructor(private stage:HTMLElement,controller:PreviewController,page:number,private zoom:number,private onPage:(page:number)=>void,private onFirst:(canvas:HTMLCanvasElement)=>void=()=>{},private dress:(page:number,sheet:HTMLElement)=>void=()=>{},private fit:'width'|'page'='width'){
     this.document=controller.document;this.current=page;
     this.host.className='ph-pages';this.host.setAttribute('role','group');this.host.setAttribute('aria-label','Document pages');
     for(let number=1;number<=controller.pageCount;number++){
@@ -32,11 +32,19 @@ export class PhonePages{
     this.pages.forEach(node=>this.observer.observe(node));
     stage.addEventListener('scroll',this.scrolled,{passive:true});
     void this.document.getPage(1).then(first=>{
-      if(this.disposed)return;const view=first.getViewport({scale:1});this.host.style.setProperty('--ph-ratio',String(view.height/view.width));
+      if(this.disposed)return;const view=first.getViewport({scale:1});this.ratio=view.height/view.width;this.host.style.setProperty('--ph-ratio',String(this.ratio));this.size();
       if(page>1)this.go(page,false);
     });
   }
-  private size():void{this.host.style.setProperty('--ph-width',Math.round(Math.max(120,this.stage.clientWidth)*this.zoom)+'px');}
+  private ratio=1.4142;
+  /** Page width before zooming: the whole screen on phones, a comfortable reading width on large screens. */
+  private get base():number{
+    const wide=this.stage.clientWidth>740,width=wide?Math.min(this.stage.clientWidth-32,1100):this.stage.clientWidth;
+    return Math.max(120,this.fit==='page'?Math.min(width,(this.stage.clientHeight-24)/this.ratio):width);
+  }
+  private size():void{this.host.style.setProperty('--ph-width',Math.round(this.base*this.zoom)+'px');}
+  /** Applies a changed zoom or fit. Returns false when nothing changed. */
+  adjust(zoom:number,fit:'width'|'page'):boolean{if(zoom===this.zoom&&fit===this.fit)return false;this.fit=fit;this.setZoom(zoom);return true;}
   private scrolled=():void=>{
     if(this.frame)return;
     this.frame=requestAnimationFrame(()=>{
@@ -47,10 +55,10 @@ export class PhonePages{
       if(low+1!==this.current){this.current=low+1;this.onPage(this.current);}
     });
   };
-  go(page:number,smooth=true):void{
+  go(page:number,smooth=true,share=0):void{
     const sheet=this.pages[Math.max(1,Math.min(page,this.pages.length))-1];if(!sheet)return;
-    const top=this.stage.scrollTop+sheet.getBoundingClientRect().top-this.stage.getBoundingClientRect().top-8;
-    this.stage.scrollTo({top,behavior:smooth&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'auto'});
+    const top=this.stage.scrollTop+sheet.getBoundingClientRect().top-this.stage.getBoundingClientRect().top-8+(share?Math.max(0,share*sheet.clientHeight-this.stage.clientHeight*.35):0);
+    this.stage.scrollTo({top,behavior:smooth&&Math.abs(top-this.stage.scrollTop)<this.stage.clientHeight*4&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'auto'});
   }
   setZoom(zoom:number):void{
     const x=(this.stage.scrollLeft+this.stage.clientWidth/2)/Math.max(1,this.stage.scrollWidth),y=(this.stage.scrollTop+this.stage.clientHeight/2)/Math.max(1,this.stage.scrollHeight);
@@ -69,11 +77,11 @@ export class PhonePages{
         const page=await this.document.getPage(next);if(this.disposed)break;
         const base=page.getViewport({scale:1}),sheet=this.pages[next-1]!;
         sheet.style.setProperty('--ph-ratio',String(base.height/base.width));
-        const scale=Math.max(120,this.stage.clientWidth)*this.zoom/base.width*Math.min(devicePixelRatio||1,2),size=fitRaster(base.width,base.height,scale,4_000_000,3000);
+        const scale=this.base*this.zoom/base.width*Math.min(devicePixelRatio||1,2),size=fitRaster(base.width,base.height,scale,4_000_000,3000);
         const canvas=document.createElement('canvas');canvas.width=size.width;canvas.height=size.height;canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Page '+next);
         const context=canvas.getContext('2d',{alpha:false});if(!context){page.cleanup();break;}
         const task=page.render({canvasContext:context,viewport:page.getViewport({scale:size.scale})});this.tasks.set(next,task);
-        try{await task.promise;if(this.disposed)break;sheet.replaceChildren(canvas);this.drawn.set(next,generation);if(next===1)this.onFirst(canvas);}
+        try{await task.promise;if(this.disposed)break;sheet.replaceChildren(canvas);this.drawn.set(next,generation);this.dress(next,sheet);if(next===1)this.onFirst(canvas);}
         catch(error){if(!(error instanceof Error)||error.name!=='RenderingCancelledException')this.drawn.set(next,generation);}
         finally{this.tasks.delete(next);page.cleanup();}
       }

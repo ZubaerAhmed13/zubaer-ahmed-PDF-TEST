@@ -23,7 +23,9 @@ import {V2Reader} from './reader';
 import {V2Redaction,createRedactionDraft} from './redaction';
 import {redactPdf,REDACTION_MAX_BYTES,REDACTION_MAX_PAGES} from '../pdf/secureRasterRedaction';
 import {mountSignaturePad} from '../app/signaturePad';
-import {typedSignature} from './signature';
+import {pageRuns,pageWords} from './pageWords';
+import {stampWords} from './editorMarks';
+import {pictureSignature,typedSignature} from './signature';
 import {V2PipelineEditor,createPipelineDraft} from './pipelineEditor';
 import {createPipeline,runPipeline,validatePipelineFiles,pipelineSummary,type PipelineReport} from './pipeline';
 import {mountPipelineReport} from './pipelineReview';
@@ -45,8 +47,10 @@ import {outputFilename,safeResultFilenames} from '../app/outputFilename';
 import {addFileSharing} from '../app/fileShare';
 import {mountExportPdfReview} from './pdfReview';
 import {RecentFiles} from './recentFiles';
-import {fileSize,mountObjectControls,opensSettings,phoneBar,phoneHome,phoneLayout,phoneTab,phoneTitle,recentRows,savesFromTop,tabsMarkup,workBarActions,workToolbar} from './phoneApp';
-import {clearToast,isPhone,openSheet,PHONE_QUERY,pickFiles,toast,type SheetItem} from './phoneSheet';
+import {fileSize,isEditor,mountObjectControls,opensSettings,phoneBar,phoneHome,phoneLayout,phoneTab,phoneTitle,recentRows,savesFromTop,tabsMarkup,viewerButtons,workBarActions,workToolbar} from './phoneApp';
+import {askPage,clearToast,isPhone,openSheet,PHONE_QUERY,pickFiles,toast,type SheetItem} from './phoneSheet';
+import type {OfficeFormat} from '../pdf/officeExport';
+import {findIn,ViewerTools,type TextMark} from './viewerTools';
 import {PhonePages,mountPinch} from './phonePages';
 import {mountTouchReorder} from './touchReorder';
 import type {OrganizerAction} from './pageOrganizer';
@@ -93,23 +97,23 @@ function toolOptions(id:string):string{
     case 'workflow':case 'batch':return '<div data-pipeline-editor></div>';
     case 'sign-visual':return `<p class="df2-organize-warning">This adds a visible signature mark. It is not a digital certificate or a cryptographic signature. PDFs containing existing certificate signatures are not supported by this tool.</p><div data-signature-pad-host></div><button type="button" class="df2-btn df2-btn-outline" data-signature-place>Place drawing</button><label class="df2-control">Typed signature<input name="signatureText" maxlength="150" autocomplete="off" placeholder="Your name"></label><button type="button" class="df2-btn df2-btn-outline" data-signature-type>Place typed signature</button>`;
     case 'redact-secure':return select('redactionDpi','Raster resolution',[['115.2','Standard · 115 DPI'],['150','Higher detail · 150 DPI'],['200','Higher detail · 200 DPI'],['300','Highest detail · 300 DPI']])+`<p class="df2-organize-warning">Every page becomes an image-only PDF. Original selectable text, accessibility tags, interactive forms, attachments, digital signature validation and metadata are discarded, even on unmarked pages. Unmarked visible content stays as pixels. Output resolution is capped at 3.2 million pixels and 2,200 pixels per dimension. Maximum 15 pages and 40 MB input.</p><label class="df2-check"><input type="checkbox" name="confirmRasterization"> I understand that all pages become images and document structure is removed. I will review the exported PDF.</label>`;
-    case 'preview':return `<label class="df2-control">Page number<input type="number" name="readerPage" min="1" step="1" value="1"></label><button type="button" class="df2-btn df2-btn-outline" data-reader-go>Go to page</button><p data-reader-status role="status" aria-live="polite">Preparing text selection…</p><p>Read, zoom and select existing PDF text. Downloading keeps the original bytes. Scanned pages need OCR for selectable text.</p>`;
+    case 'preview':return `<label class="df2-control">Page number<input type="number" name="readerPage" min="1" step="1" value="1"></label><button type="button" class="df2-btn df2-btn-outline" data-reader-go>Go to page</button><p data-reader-status role="status" aria-live="polite">Preparing text selection…</p><p>Read, zoom and select existing PDF text. Downloading keeps the original bytes. Scanned pages need OCR for selectable text.</p><div class="df2-viewer-side" data-viewer-side></div>`;
     case 'extract-images':return `<p class="df2-organize-warning">Extracts supported embedded raster objects as PNGs, retaining their pixel dimensions. Masks and grouped inline atlases are reported as skipped. Vectors are not raster images. Original compressed streams and source metadata are not preserved. Up to 1,000 image records, 16 million pixels per image and 150 MB of encoded images.</p>`;
-    case 'protect-pdf': return `<label class="df2-control"><span>New PDF password</span><input type="password" name="securityPassword" autocomplete="new-password" minlength="8" maxlength="127" required></label><label class="df2-control"><span>Confirm password</span><input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" maxlength="127" required></label><p class="df2-organize-warning">AES-256 PDF encryption via qpdf. The password is required to open the resulting PDF. DocFlow cannot recover forgotten passwords.</p>`;
+    case 'protect-pdf': return `<label class="df2-control"><span>New PDF password</span><input type="password" name="securityPassword" autocomplete="new-password" minlength="8" maxlength="127"></label><label class="df2-control"><span>Confirm password</span><input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" maxlength="127"></label><details class="df2-permissions"><summary>Limit printing, copying and editing</summary><label class="df2-check"><input type="checkbox" name="restrict"> Limit what people can do with this PDF</label><fieldset data-permissions hidden disabled><label class="df2-control"><span>Permissions password</span><input type="password" name="permissionsPassword" autocomplete="new-password" minlength="8" maxlength="127"></label><label class="df2-control"><span>Printing</span><select name="allowPrint"><option value="none">Not allowed</option><option value="low">Low quality only</option><option value="full">Allowed</option></select></label><label class="df2-control"><span>Changes</span><select name="allowEdit"><option value="none">Not allowed</option><option value="form">Filling in forms and signing</option><option value="annotate">Commenting and filling in forms</option><option value="all">Allowed</option></select></label><label class="df2-check"><input type="checkbox" name="allowCopy"> Allow copying text and pictures</label><p>This password removes the limits. Leave the password for opening empty if everyone may read the PDF. PDF programs respect these limits, but they are not as strong as a password for opening.</p></fieldset></details><p class="df2-organize-warning">AES-256 PDF encryption via qpdf. The password is required to open the resulting PDF. DocFlow cannot recover forgotten passwords.</p>`;
     case 'unlock-pdf': return `<label class="df2-control"><span>PDF password</span><input type="password" name="securityPassword" autocomplete="current-password" maxlength="127" required></label><p class="df2-organize-warning">Only unlock PDFs you are authorised to access. Enter the existing PDF password; qpdf validates it before removing encryption.</p>`;
     case 'repair-pdf': return `<p class="df2-organize-warning">Attempts to recover damaged PDF cross-references and rewrite structure. This cannot reconstruct missing text, images, or irreparably damaged pages.</p>`;
     case 'text-search': return field('query','Search phrase (optional)','')+`<p class="df2-organize-warning">Find text that is already selectable in the PDF and export plain text and Markdown. Scanned pages require OCR. The PDF itself is not modified.</p>`;
     case 'compare': return select('mode','Comparison',[['both','Text + visual'],['text','Text only'],['visual','Visual only']])+select('maxPages','Check first pages',[['10','10 pages'],['20','20 pages'],['35','35 pages'],['50','50 pages']])+`<p class="df2-organize-warning">Upload exactly two PDFs, A then B. Matches are heuristic; visually small edits may not be detected. Reports are for review, not legal certification.</p>`;
-    case 'pdf-to-images': return select('format','Format',[['png','PNG image · lossless'],['jpeg','JPG image · smaller'],['text','Text · TXT and Markdown']])+'<div class="df2-export-images" data-export-images>'+select('scale','Image resolution',[['1','Standard · 1×'],['1.5','High · 1.5×'],['2','Very high · 2×']])+select('imageOutput','Save as',[['zip','One ZIP file'],['files','Separate images (up to 30)']])
+    case 'pdf-to-images': return select('format','Format',[['docx','Word document (.docx)'],['xlsx','Excel workbook (.xlsx)'],['pptx','PowerPoint presentation (.pptx)'],['png','PNG image · lossless'],['jpeg','JPG image · smaller'],['text','Text · TXT and Markdown']])+'<p class="df2-organize-warning" data-export-office></p><div class="df2-export-images" data-export-images>'+select('scale','Image resolution',[['1','Standard · 1×'],['1.5','High · 1.5×'],['2','Very high · 2×']])+select('imageOutput','Save as',[['zip','One ZIP file'],['files','Separate images (up to 30)']])+'</div><div class="df2-export-images" data-export-pages>'
       +`<label class="df2-control">Pages to export<input name="pages" aria-describedby="df2-image-export-pages" placeholder="All pages"></label>
-      <p id="df2-image-export-pages" class="df2-organize-warning">Select thumbnails or enter page ranges like 2, 4-6. A blank field exports every page. Selecting a thumbnail starts a page list.</p></div><p class="df2-organize-warning" data-export-text hidden>Exports the selectable text of the whole PDF. Scanned pages need OCR first. Word, Excel and PowerPoint export is not available.</p>`;
+      <p id="df2-image-export-pages" class="df2-organize-warning">Select thumbnails or enter page ranges like 2, 4-6. A blank field exports every page. Selecting a thumbnail starts a page list.</p></div><p class="df2-organize-warning" data-export-text hidden>Exports the selectable text of the whole PDF. Scanned pages need OCR first.</p>`;
     case 'organize': return `<p class="df2-organize-warning">Arrange page cards in the document area. Reordering preserves page contents. Duplicated pages may increase file size.</p>`;
     case 'compress': return (serverProcessingAvailable()?select('processingMode','Processing location',[['device','On this device'],['server','Temporary server processing']]):'')+'<fieldset data-processing-local class="df2-ocr-local"><legend>On-device compression</legend>'+select('compressionPreset','Image compression',[['balanced','Balanced quality'],['quality','Higher image quality'],['small','Smaller images'],['custom','Custom settings']])+`<details class="df2-compression-details"><summary>Advanced compression</summary><label class="df2-control">JPEG image quality (%)<input name="jpegQuality" type="number" min="50" max="95" step="1" value="79"></label><label class="df2-control">Maximum image dimension (px)<input name="maxImagePixels" type="number" min="900" max="5000" step="1" value="2200"></label><p>Images above this pixel size are downsampled. This is a pixel limit, not DPI. Smaller images and lower quality can reduce detail.</p></details><p class="df2-organize-warning">Compresses photos and scans. Text and drawings stay sharp. A PDF that is mostly text, or already compressed, may not get much smaller.</p></fieldset><div data-processing-server hidden></div>`;
     case 'split':return select('mode','Split method',[['selected','Selected pages'],['ranges','Page ranges'],['individual','Individual pages'],['every','Every N pages']])+field('pages','Pages to extract','')+field('ranges','Separate ranges (semicolon)','1-2;3-4')+field('every','Pages in each part','5','number')+select('splitOutput','Output format',[['zip','ZIP archive'],['pdfs','Separate PDFs']]);
     case 'remove-pages':return field('pages','Pages to remove','');
     case 'extract-pages':return field('pages','Pages to extract','');
     case 'rotate':return select('target','Rotate',[['all','All pages'],['odd','Odd pages'],['even','Even pages'],['selected','Selected pages']])+select('degrees','Rotation',[['90','90° clockwise'],['180','180°'],['270','270° clockwise']])+field('pages','Selected pages (when needed)','');
-    case 'page-numbers':return field('pages','Pages (blank means all)','')+field('start','Start at','1','number')+select('format','Format',[['page-total','Page 1 of N'],['page','Page 1'],['number','1']])+field('fontSize','Size (points)','11','number')+field('margin','Bottom margin','24','number');
+    case 'page-numbers':return field('pages','Pages (blank means all)','')+field('start','Start at','1','number')+select('format','Format',[['page-total','Page 1 of N'],['page','Page 1'],['number','1'],['fraction','1 / N'],['bates','Bates number · 000001']])+select('position','Position',[['bottom-center','Bottom center'],['bottom-left','Bottom left'],['bottom-right','Bottom right'],['top-left','Top left'],['top-center','Top center'],['top-right','Top right']])+field('fontSize','Size (points)','11','number')+field('margin','Distance from the edge','24','number')+`<fieldset class="df2-bates" data-bates hidden disabled><legend>Bates numbering</legend>${field('prefix','Text before the number','')}${field('suffix','Text after the number','')}${field('digits','Number of digits','6','number')}</fieldset>`;
     case 'watermark':return select('watermarkMode','Watermark type',[['text','Text watermark'],['image','Image watermark']])
       +`<label class="df2-control">Opacity (0.05–1)<input name="opacity" type="number" min="0.05" max="1" step="any" value="0.18"></label>
       <fieldset data-watermark-settings="text"><legend>Text settings</legend>${field('text','Watermark text','CONFIDENTIAL')}${field('rotation','Angle','-35','number')}${field('fontSize','Font size','42','number')}</fieldset>
@@ -121,7 +125,6 @@ function toolOptions(id:string):string{
       <label class="df2-control">Edge margin (pt)<input name="imageMargin" type="number" min="0" max="240" value="24"></label>
       <label class="df2-control">Image angle<input name="imageRotation" type="number" min="-180" max="180" value="0"></label></fieldset>`;
     case 'crop':return field('pages','Pages (blank means all)','')+field('left','Left margin','24','number')+field('right','Right margin','24','number')+field('top','Top margin','24','number')+field('bottom','Bottom margin','24','number');
-    case 'annotate':return select('kind','Annotation',[['note','Text note'],['highlight','Highlight rectangle'],['rectangle','Outline rectangle']])+field('text','Note text','Review note','textarea')+field('pages','Pages (blank means all)','')+field('posX','Left position (%)','12','number')+field('posY','Top position (%)','12','number')+field('markWidth','Width (%)','30','number')+field('markHeight','Height (%)','12','number');
     case 'metadata-edit':return select('action','Change',[['edit','Update specified properties'],['clear','Clear standard properties']])+field('title','Title','')+field('author','Author','')+field('subject','Subject','')+field('keywords','Keywords','');
     case 'images-to-pdf':return select('pageSize','Page size',[['a4','A4'],['letter','US Letter'],['original','Original']])
       +select('orientation','Orientation',[['auto','Auto'],['portrait','Portrait'],['landscape','Landscape']])+field('margin','Margin (pt)','24','number')
@@ -240,6 +243,17 @@ class DocFlowV2 {
   private phoneCleanup:(()=>void)[]=[];
   private stageWidth=0;
   private pressedPage=false;
+  private extracting=false;
+  /** Previews of PDFs whose pages were inserted while organizing. */
+  private insertedPreviews:PreviewController[]=[];
+  /** Text marked in the viewer, added as soon as the editor is ready. */
+  private pendingMarks:TextMark[]=[];
+  private viewer:ViewerTools|null=null;
+  /** The page to continue on when a tool opens the document that is being read. */
+  private nextPage=1;
+  /** The signature and initials of this visit. They are never stored. */
+  private readonly ownMarks:Partial<Record<'signature'|'initials',string>>={};
+  private signing:'signature'|'initials'='signature';
 
   constructor(private readonly root:HTMLDivElement){
     configureWorkProtection(()=>({busy:this.busy||this.nativePreviewBusy||this.editor?.nativeBusy===true||this.serverProcessing?.held===true||this.handoffCheck!==null,hasWork:this.hasWork()}),()=>{++this.processingGeneration;this.cancel();this.serverProcessing?.dispose();this.serverProcessing=null;this.files=[];this.recents.clear();this.viewerFile=null;this.revisions.clear();this.resetDraft();void this.freePreview();});
@@ -249,7 +263,7 @@ class DocFlowV2 {
     this.root.addEventListener('click',event=>void this.click(event));
     this.root.addEventListener('input',event=>{this.onInput(event);this.invalidateOcrPreview(event);});
     this.root.addEventListener('change',event=>{this.invalidateResult();this.invalidateOcrPreview(event);});
-    this.root.addEventListener('df2-draft-change',event=>{this.invalidateResult();if(this.tool?.id==='edit-pdf'&&this.stage==='work')void this.syncNativePreview((event as CustomEvent<{preview?:ArrayBuffer}>).detail?.preview);if(this.root.querySelector('[data-options-pane][data-sheet=source].opened'))this.closeOptions();});
+    this.root.addEventListener('df2-draft-change',event=>{this.invalidateResult();if(isEditor(this.tool?.id)&&this.stage==='work')void this.syncNativePreview((event as CustomEvent<{preview?:ArrayBuffer}>).detail?.preview);if(this.root.querySelector('[data-options-pane][data-sheet=source].opened'))this.closeOptions();});
     subscribeFavorites(()=>this.updateQuickAccess());
     window.addEventListener('storage',event=>{
       if(event.key!==recentToolsKey)return;
@@ -262,6 +276,7 @@ class DocFlowV2 {
         event.preventDefault();
         this.openSearch();
       }
+      if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='f'&&this.viewer){event.preventDefault();this.viewer.open();}
       if(event.key==='Escape')this.closeOptions();
     });
     // Turning the phone or crossing the phone width lays the open document out again.
@@ -277,7 +292,7 @@ class DocFlowV2 {
     let resized=0;
     window.addEventListener('resize',()=>{clearTimeout(resized);resized=window.setTimeout(()=>{
       const width=this.root.querySelector<HTMLElement>('.df2-page-stage')?.clientWidth??0;
-      if(!isPhone()||this.stage!=='work'||!this.preview||!width||Math.abs(width-this.stageWidth)<4)return;
+      if(!isPhone()&&!this.phonePages||this.stage!=='work'||!this.preview||!width||Math.abs(width-this.stageWidth)<4)return;
       this.stageWidth=width;if(this.phonePages)this.phonePages.setZoom(this.zoom);else void this.showPage(this.currentPage);
     },180);});
     void this.navigate();
@@ -382,7 +397,8 @@ class DocFlowV2 {
     const tool=getTool(toolId);if(!tool||!files.length)return;
     try{validateToolFiles(tool,files);}catch(error){toast(error instanceof Error?error.message:'These files cannot be opened here.');return;}
     if(this.busy||this.serverProcessing?.held){toast('Finish or cancel the current operation first.');return;}
-    const hash=base+toolId+'/work';
+    const hash=base+toolId+'/work',same=this.stage==='work'&&files.length===1&&this.files.length===1&&files[0]===this.files[0];
+    this.nextPage=same?this.currentPage:1;if(!isEditor(toolId))this.pendingMarks=[];
     if(replace||location.hash===hash)history.replaceState(null,'',hash);else history.pushState(null,'',hash);
     await this.navigate({kind:'open',toolId,files});
   }
@@ -401,7 +417,7 @@ class DocFlowV2 {
     // The phone's own Back button returns from a tool to the document it was opened from.
     if(!transition&&next.id==='preview'&&next.stage==='work'&&this.tool?.id!=='preview'&&this.viewerFile)opened=[this.viewerFile];
     if(transition&&!carried&&!restoring&&!opened){history.replaceState(null,'',this.lastRouteHash);return;}
-    if(!carried&&!restoring&&(opened||next.id!==(this.tool?.id??null))&&this.hasWork()&&!this.nothingToLose&&!window.confirm('Leave this document? Your current files, edits and revisions will be discarded.')){
+    if(!carried&&!restoring&&(opened||next.id!==(this.tool?.id??null))&&this.hasWork()&&!this.nothingToLose&&!(this.tool?.id==='preview'&&this.stage==='work'&&opened?.length===1&&opened[0]===this.files[0])&&!window.confirm('Leave this document? Your current files, edits and revisions will be discarded.')){
       history.replaceState(null,'',this.lastRouteHash);return;
     }
     if(this.serverProcessing?.held&&!this.serverResultReady){
@@ -441,6 +457,7 @@ class DocFlowV2 {
       else this.revisions.clear();
       this.files=carried?[carried]:opened?[...opened]:[];
       this.resetDraft();
+      if(opened)this.currentPage=this.nextPage;this.nextPage=1;
       this.files.forEach(file=>{if(!this.recents.has(file))this.recents.add(file);});
       this.freshWork=true;
       if(next.id==='preview')this.viewerFile=this.files[0]??null;
@@ -633,9 +650,9 @@ class DocFlowV2 {
         </aside>
         <section class="df2-canvas-pane" aria-label="Document preview">
           <div class="df2-canvas-toolbar"><span class="df2-doc-name" title="${esc(this.files[this.activeFile]?.name??this.files[0]?.name??'')}">${esc(this.files[this.activeFile]?.name??this.files[0]?.name??'')}</span>
-            <div class="df2-zoom"><button data-page-prev aria-label="Previous page">‹</button><span data-page-label>Page 1</span><button data-page-next aria-label="Next page">›</button><span class="df2-zoom-sep"></span><button data-fit aria-label="Fit page or width" title="Switch between fit width and fit page">Fit</button><button data-zoom-out aria-label="Zoom out">−</button><span data-zoom-label>${Math.round(this.zoom*100)}%</span><button data-zoom-in aria-label="Zoom in">+</button></div></div>
+            ${tool.id==='preview'?viewerButtons():''}<div class="df2-zoom"><button data-page-prev aria-label="Previous page">‹</button><span data-page-label>Page 1</span><button data-page-next aria-label="Next page">›</button><span class="df2-zoom-sep"></span><button data-fit aria-label="Fit page or width" title="Switch between fit width and fit page">Fit</button><button data-zoom-out aria-label="Zoom out">−</button><span data-zoom-label>${Math.round(this.zoom*100)}%</span><button data-zoom-in aria-label="Zoom in">+</button></div></div>
           <div class="df2-page-stage" tabindex="0" aria-label="Scrollable document">${tool.id==='organize'?'<button class="df2-subtle" data-show-grid hidden>← Back to pages</button><div class="df2-page-plan-mount" data-organizer-host></div>':''}<div class="df2-canvas-paper"><canvas data-page-canvas aria-label="PDF page preview" role="img"></canvas></div>
-            <p data-render-status role="status" aria-live="polite">Preparing document preview…</p>${tool.id==='edit-pdf'?'<p data-native-preview-status role="status" aria-live="polite"></p>':''}</div>
+            <p data-render-status role="status" aria-live="polite">Preparing document preview…</p>${isEditor(tool.id)?'<p data-native-preview-status role="status" aria-live="polite"></p>':''}</div>
         </section>
         <aside class="df2-inspector" id="df2-options" data-options-pane aria-label="Tool settings"><div class="df2-pane-title"><strong>${esc(tool.name)}</strong><button type="button" class="df2-close-options" data-close-options aria-label="Close options">×</button></div>
           <p class="df2-inspector-caption">${esc(tool.description)}</p>
@@ -647,7 +664,7 @@ class DocFlowV2 {
         <button class="df2-btn df2-btn-outline" data-cancel-processing aria-label="Cancel processing" hidden>Cancel</button>
         ${workToolbar(tool.id)}${tool.multiple?'<button type="button" class="df2-btn df2-btn-outline ph-add" data-change-files>Add files</button>':''}
         <button class="df2-btn df2-btn-outline df2-mobile-options" aria-controls="df2-options" aria-expanded="false" data-mobile-options>Options</button>
-        <button class="df2-btn df2-btn-main" data-run ${tool.id==='edit-pdf'||tool.id==='sign-visual'?'disabled':''}><span class="df2-run-label">${esc(tool.action)}</span> <span class="df2-run-short" aria-hidden="true">Save</span><span class="df2-run-arrow" aria-hidden="true">↗</span></button></div>
+        <button class="df2-btn df2-btn-main" data-run ${isEditor(tool.id)||tool.id==='sign-visual'?'disabled':''}><span class="df2-run-label">${esc(tool.action)}</span> <span class="df2-run-short" aria-hidden="true">Save</span><span class="df2-run-arrow" aria-hidden="true">↗</span></button></div>
     <input hidden type="file" data-add-file accept="${tool.accepts}" ${tool.multiple?'multiple':''}>
     </main>`;
     const form=this.root.querySelector<HTMLFormElement>('[data-options]');if(form)restoreOptions(form,this.optionValues);
@@ -667,6 +684,7 @@ class DocFlowV2 {
     this.root.querySelector<HTMLInputElement>('[name=readerPage]')?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();void this.jumpReaderPage();}});
     if(tool.id==='merge'&&this.files.length>1)this.mountMergeDrag();
     if(tool.id==='pdf-to-images')this.updateExportFormat();
+    if(tool.id==='protect-pdf'||tool.id==='page-numbers')this.syncOptionGroups();
     this.mountPhoneWork();
     void this.loadPreview();
   }
@@ -775,7 +793,7 @@ class DocFlowV2 {
       const original=await file.arrayBuffer();
       if(generation!==this.renderId)return;
       let inspection:OperationResult|undefined;
-      if(toolId==='edit-pdf'||toolId==='sign-visual'){
+      if(isEditor(toolId)||toolId==='sign-visual'){
         this.message('Inspecting editable PDF page geometry…',true);
         const operation=runWorkerOperation('direct-edit-inspect',
           [{name:file.name,type:file.type||'application/pdf',buffer:original.slice(0)}],{limitHighlights:true},()=>{});
@@ -784,27 +802,33 @@ class DocFlowV2 {
         finally{if(this.editorInspection===operation)this.editorInspection=null;}
         if(generation!==this.renderId)return;
         if(toolId==='sign-visual'&&inspection.info?.hasSignatures)throw Error('This PDF contains an existing certificate signature. Use a certificate-aware editor to preserve its validity.');
-        this.editorCanvasSource=toolId==='edit-pdf'?inspection.outputs[0]?.buffer??null:null;
+        this.editorCanvasSource=isEditor(toolId)?inspection.outputs[0]?.buffer??null:null;
         const source=this.editorDraft.history.current.source,key=JSON.stringify(source??null);
-        if(toolId==='edit-pdf'&&key!==this.nativePreviewKey){
+        if(isEditor(toolId)&&key!==this.nativePreviewKey){
           const result=source?.edits.length?await this.nativeBytes(source):null;
           if(generation!==this.renderId)return;
           this.nativePreviewSource=result;this.nativePreviewKey=key;
         }
       }
-      const cached=toolId==='edit-pdf'?(this.nativePreviewSource??this.editorCanvasSource):null;
+      const cached=isEditor(toolId)?(this.nativePreviewSource??this.editorCanvasSource):null;
       const source=cached?.slice(0)??original;
       const controller=await createPreview(source,canvas,status);
       if(generation!==this.renderId){await controller.destroy();return;}
       if(this.tool?.id==='redact-secure'&&controller.pageCount>REDACTION_MAX_PAGES){await controller.destroy();const message='Permanent redaction supports at most 15 pages. Split this document first.';this.message(message);const run=this.root.querySelector<HTMLButtonElement>('[data-run]');if(run)run.disabled=true;throw Error(message);}
       this.preview=controller;
-      const continuous=this.tool?.id==='preview'&&isPhone()&&this.phoneView==='continuous',stage=this.root.querySelector<HTMLElement>('.df2-page-stage');
+      const continuous=this.tool?.id==='preview'&&this.phoneView==='continuous',stage=this.root.querySelector<HTMLElement>('.df2-page-stage');
       this.stageWidth=stage?.clientWidth??0;
+      if(this.tool?.id==='preview'&&stage)this.mountViewer(controller,stage,file);
       if(continuous&&stage){
         this.root.querySelector('.df2-work')?.classList.add('ph-continuous');
-        const mark=(page:number)=>{this.currentPage=page;const label=this.root.querySelector<HTMLElement>('[data-page-label]');if(label)label.textContent='Page '+page+' / '+controller.pageCount;};
-        this.phonePages=new PhonePages(stage,controller,this.currentPage,this.zoom,mark,drawn=>this.rememberThumb(file,drawn));
-        mark(this.currentPage);status.textContent=controller.pageCount+(controller.pageCount===1?' page':' pages');return;
+        const mark=(page:number)=>{this.currentPage=page;const field=this.root.querySelector<HTMLInputElement>('[name=readerPage]');if(field&&document.activeElement!==field)field.value=String(page);const label=this.root.querySelector<HTMLElement>('[data-page-label]');if(label)label.textContent='Page '+page+' / '+controller.pageCount;};
+        this.phonePages=new PhonePages(stage,controller,this.currentPage,this.zoom,mark,drawn=>this.rememberThumb(file,drawn),(page,sheet)=>{void this.viewer?.dress(page,sheet);},this.fitMode);
+        mark(this.currentPage);status.textContent=controller.pageCount+(controller.pageCount===1?' page':' pages');
+        const field=this.root.querySelector<HTMLInputElement>('[name=readerPage]'),note=this.root.querySelector<HTMLElement>('[data-reader-status]');if(field)field.max=String(controller.pageCount);
+        const readable=(await(await controller.document.getPage(this.currentPage)).getTextContent()).items.some(item=>'str' in item&&item.str.trim());if(generation!==this.renderId)return;
+        if(note)note.textContent=readable?'Select text on the page to copy or mark it.':'This page has no selectable text. OCR is needed to recognise text in a scan.';
+        const rail=this.root.querySelector<HTMLElement>('.df2-page-thumbs');if(rail&&!isPhone())this.thumbnailRail=mountPdfThumbnailRail(rail,controller);
+        return;
       }
       await this.showPage(this.currentPage);
       if(generation!==this.renderId)return;
@@ -812,11 +836,24 @@ class DocFlowV2 {
       if(this.tool?.id==='preview'){
         const paper=this.root.querySelector<HTMLElement>('.df2-canvas-paper'),readerStatus=this.root.querySelector<HTMLElement>('[data-reader-status]');
         const input=this.root.querySelector<HTMLInputElement>('[name=readerPage]');if(input){input.max=String(controller.pageCount);input.value=String(this.currentPage);}
-        if(paper&&readerStatus)this.reader=new V2Reader(canvas,paper,readerStatus);
+        if(paper&&readerStatus){
+          this.reader=new V2Reader(canvas,paper,readerStatus);
+          const layer=document.createElement('div');layer.className='df2-viewer-layer';paper.append(layer);
+          const dress=()=>{const box=canvas.getBoundingClientRect(),origin=paper.getBoundingClientRect();layer.replaceChildren();Object.assign(layer.style,{left:box.x-origin.x+'px',top:box.y-origin.y+'px',width:box.width+'px',height:box.height+'px'});void this.viewer?.dress(this.currentPage,layer,false);};
+          canvas.addEventListener('docflow-page-rendered',dress);dress();
+        }
       }
       if(this.tool?.id==='redact-secure'){
         const paper=this.root.querySelector<HTMLElement>('.df2-canvas-paper'),panel=this.root.querySelector<HTMLElement>('.df2-inspector');
-        if(paper&&panel)this.redaction=new V2Redaction(canvas,paper,panel,controller.pageCount,this.redactionDraft,()=>this.invalidateResult(),page=>{void this.showPage(page);},()=>this.busy);
+        if(paper&&panel)this.redaction=new V2Redaction(canvas,paper,panel,controller.pageCount,this.redactionDraft,()=>this.invalidateResult(),page=>{void this.showPage(page);},()=>this.busy,async query=>{
+          const areas=[];
+          for(let number=1;number<=controller.pageCount;number++){
+            const source=await controller.document.getPage(number),view=source.getViewport({scale:1});
+            // A small margin makes sure that no edge of a letter stays visible.
+            for(const rects of findIn(await pageRuns(source),query))for(const rect of rects){const x=Math.max(0,rect.x-1.5),y=Math.max(0,rect.y-1);areas.push({page:number,x:x/view.width,y:y/view.height,width:Math.min(view.width-x,rect.width+3)/view.width,height:Math.min(view.height-y,rect.height+2)/view.height});}
+          }
+          return areas;
+        });
       }
       if(this.tool?.id==='forms'){
         const host=this.root.querySelector<HTMLElement>('[data-form-host]'),paper=this.root.querySelector<HTMLElement>('.df2-canvas-paper');
@@ -825,14 +862,16 @@ class DocFlowV2 {
           if(builderHost)this.formBuilder=new V2FormBuilder(builderHost,canvas,paper,this.formDraft.builder,controller.pageCount,()=>filler.fieldNames,()=>this.invalidateResult(),page=>this.showPage(page),()=>this.busy);
           this.updateFormTask();await filler.load(file);if(generation!==this.renderId)return;}
       }
-      if(inspection&&(toolId==='edit-pdf'||toolId==='sign-visual')){
+      if(inspection&&(isEditor(toolId)||toolId==='sign-visual')){
         const paper=this.root.querySelector<HTMLElement>('.df2-canvas-paper');
         const panel=this.root.querySelector<HTMLElement>('.df2-inspector');
         if(paper&&panel){
           const editor=await V2PageEditor.mount(paper,canvas,panel,file,this.editorDraft,toolId==='sign-visual'?'signature':'edit',inspection);
           if(generation!==this.renderId){editor.dispose();return;}
           this.editor=editor;
+          editor.words=async page=>{const document=this.preview?.document;return document?pageWords(await document.getPage(page)):[];};
           this.editor.show(this.currentPage);
+          const marks=this.pendingMarks;this.pendingMarks=[];if(marks.length)editor.addMarks(marks);
           this.message(toolId==='sign-visual'?'Draw or type a mark, place it on the page, and review the signed copy.':'Ready to edit supported source content or add text, images and PDF annotations',true);
           const run=this.root.querySelector<HTMLButtonElement>('[data-run]');if(run)run.disabled=false;
           this.mountPhoneEditor(editor);
@@ -841,8 +880,9 @@ class DocFlowV2 {
         }
       }
       if(this.tool?.id==='organize'){
+        for(const [index,file] of this.organizerDraft.inserted.entries())if(!this.insertedPreviews[index]){const opened=await this.openInserted(file);if(generation!==this.renderId){await opened.destroy();return;}this.insertedPreviews[index]=opened;}
         const host=this.root.querySelector<HTMLElement>('[data-organizer-host]');
-        if(host)this.organizer=mountPageOrganizer(host,controller.pageCount,page=>{this.root.querySelector('.df2-work')?.classList.add('df2-page-preview');this.root.querySelector<HTMLButtonElement>('[data-show-grid]')!.hidden=false;void this.showPage(page);},this.organizerDraft,controller,{active:isPhone,changed:()=>this.syncPhoneOrganizer()});
+        if(host)this.organizer=mountPageOrganizer(host,controller.pageCount,page=>{this.root.querySelector('.df2-work')?.classList.add('df2-page-preview');this.root.querySelector<HTMLButtonElement>('[data-show-grid]')!.hidden=false;void this.showPage(page);},this.organizerDraft,controller,{active:isPhone,changed:()=>this.syncPhoneOrganizer(),source:file=>this.insertedPreviews[file-1]});
       }
       const host=this.root.querySelector<HTMLElement>('.df2-page-thumbs');
       if(host && generation===this.renderId){
@@ -851,7 +891,7 @@ class DocFlowV2 {
         else this.paintSelectedThumbnails();
         const selection=this.root.querySelector<HTMLElement>('.df2-page-selection');if(selection)selection.hidden=false;
       }
-    }catch(error){if(generation===this.renderId){const message=error instanceof Error?error.message:'Preview unavailable';status.textContent=message;if(this.tool?.id==='edit-pdf'||this.tool?.id==='sign-visual'){this.message(message);this.root.querySelectorAll<HTMLButtonElement>('[data-signature-place],[data-signature-type],[data-run]').forEach(button=>{button.disabled=true;});}}}
+    }catch(error){if(generation===this.renderId){const message=error instanceof Error?error.message:'Preview unavailable';status.textContent=message;if(isEditor(this.tool?.id)||this.tool?.id==='sign-visual'){this.message(message);this.root.querySelectorAll<HTMLButtonElement>('[data-signature-place],[data-signature-type],[data-run]').forEach(button=>{button.disabled=true;});}}}
   }
   private async nativeBytes(source:NativeEditPlan):Promise<ArrayBuffer>{
     const file=this.files[0];if(!file)throw Error('Choose a PDF first.');
@@ -882,7 +922,10 @@ class DocFlowV2 {
   }
   private async showPage(page:number):Promise<void> {
     const controller=this.preview;if(!controller)return;
-    if(this.phonePages){this.phonePages.go(page);return;}
+    if(this.phonePages){
+      const zoom=this.root.querySelector<HTMLElement>('[data-zoom-label]');if(zoom)zoom.textContent=Math.round(this.zoom*100)+'%';
+      if(!this.phonePages.adjust(this.zoom,this.fitMode))this.phonePages.go(page);return;
+    }
     const request=++this.pageNavigationGeneration;
     const selectedPage=Math.max(1,Math.min(page,controller.pageCount));
     const requestedZoom=this.zoom,requestedFit=this.fitMode;
@@ -900,7 +943,8 @@ class DocFlowV2 {
     if(controller!==this.preview||request!==this.pageNavigationGeneration)return;
     const pageSize=pdfPage.getViewport({scale:1});
     const stage=this.root.querySelector<HTMLElement>('.df2-page-stage');
-    const width=Math.max(100,(stage?.clientWidth??700)-(isPhone()?16:32)),height=Math.max(100,(stage?.clientHeight??800)-32);
+    const style=stage?getComputedStyle(stage):null,sides=style?parseFloat(style.paddingLeft)+parseFloat(style.paddingRight):0;
+    const width=Math.max(100,(stage?.clientWidth??700)-Math.max(isPhone()?16:32,sides)),height=Math.max(100,(stage?.clientHeight??800)-32);
     const fit=requestedFit==='page'?Math.min(width/pageSize.width,height/pageSize.height):width/pageSize.width;
     await controller.render(selectedPage,Math.max(.1,Math.min(4,fit*requestedZoom)));
     if(controller!==this.preview||request!==this.pageNavigationGeneration)return;
@@ -914,9 +958,11 @@ class DocFlowV2 {
     this.editorInspection?.cancel();this.editorInspection=null;
     if(invalidate){++this.renderId;this.editorCanvasSource=null;}
     this.phonePages?.dispose();this.phonePages=null;
+    this.viewer?.dispose();this.viewer=null;
     this.reader?.dispose();this.reader=null;
     this.redaction?.dispose();this.redaction=null;
     ++this.signatureGeneration;this.signaturePad?.dispose();this.signaturePad=null;
+    this.insertedPreviews.splice(0).forEach(opened=>void opened.destroy().catch(()=>{}));
     const current=this.preview;this.preview=null;
     if(current)await current.destroy().catch(()=>{});
   }
@@ -1021,7 +1067,7 @@ class DocFlowV2 {
   /** Phone results continue in the document or in another tool with one tap. */
   private phoneNext(pdfs:OutputFile[],destinations:V2Tool[]):string {
     if(!pdfs.length||!destinations.some(tool=>tool.id==='preview'))return '';
-    const next=['edit-pdf','organize','sign-visual','merge','compress','protect-pdf'].map(id=>destinations.find(tool=>tool.id===id)).filter(tool=>tool!==undefined).slice(0,5);
+    const next=['edit-pdf','annotate','organize','sign-visual','merge','compress','protect-pdf'].map(id=>destinations.find(tool=>tool.id===id)).filter(tool=>tool!==undefined).slice(0,5);
     return `<section class="ph-only ph-next" aria-label="Next steps">${pdfs.map((pdf,index)=>`<button type="button" class="ph-pill" data-ph-next="preview" data-ph-output="${index}">${icon('eye')}<span>Open ${pdfs.length>1?esc(pdf.name):'document'}</span></button>`).slice(0,12).join('')}
       ${pdfs.length===1?`<h2>Keep working</h2><ul class="ph-rows">${next.map(tool=>`<li><button type="button" data-ph-next="${tool.id}">${toolIcon(tool.id)}<span><b>${esc(tool.name)}</b></span>${icon('chevron')}</button></li>`).join('')}</ul>`:''}</section>`;
   }
@@ -1133,8 +1179,14 @@ class DocFlowV2 {
     if(['protect-pdf','unlock-pdf'].includes(tool.id)){
       const password=String(options.securityPassword??'');
       const length=new TextEncoder().encode(password).byteLength;
-      if(!password){this.message('Enter the PDF password.');return;}
-      if(length>127||(tool.id==='protect-pdf'&&length<8)){
+      const limits=tool.id==='protect-pdf'&&options.restrict===true,owner=String(options.permissionsPassword??'');
+      if(!password&&!limits){this.message('Enter the PDF password.');return;}
+      if(limits){
+        const size=new TextEncoder().encode(owner).byteLength;
+        if(size<8||size>127){this.message('Enter a permissions password with 8–127 characters.');return;}
+        if(owner===password){this.message('Use a permissions password that differs from the password for opening.');return;}
+      }
+      if(password&&(length>127||(tool.id==='protect-pdf'&&length<8))){
         this.message('Password must use '+(tool.id==='protect-pdf'?'8–127':'1–127')+' UTF-8 bytes.');return;
       }
       if(tool.id==='protect-pdf'&&String(options.confirmPassword??'')!==password){
@@ -1142,7 +1194,7 @@ class DocFlowV2 {
       }
     }
     this.disposeReview?.();this.disposeReview=null;this.review=null;
-    if(tool.id==='edit-pdf'){
+    if(isEditor(tool.id)){
       if(!this.editor){this.message('Wait for the document editor to finish loading.');return;}
       if(this.editor.nativeBusy||this.nativePreviewBusy){this.message('Wait for the source change and preview to finish.');return;}
       if(this.editor.hasPendingSource){this.message('Apply or discard unapplied source text before exporting.');return;}
@@ -1151,12 +1203,14 @@ class DocFlowV2 {
     }
     if(tool.id==='sign-visual'){
       if(!this.editor){this.message('Wait for signature placement to finish loading.');return;}
-      const plan=this.editor.currentPlan;if(!plan.objects.some(object=>object.kind==='signature')){this.message('Place at least one signature on the document first.');return;}
+      const plan=this.editor.prepareExport();if(!plan.objects.length){this.message('Add your signature or fill in something first.');return;}
       options.plan=plan;options.requireUnsigned=true;
     }
     if(tool.id==='organize'){
       if(!this.organizer){this.message('Wait for the page preview to finish loading.');return;}
-      options.order=this.organizer.getOrder().join(',');options.rotations=this.organizer.getTurns().join(',');
+      const part=this.extracting?this.organizer.selectedPages():null,extracting=this.extracting;this.extracting=false;
+      if(extracting&&!part){this.message('Select the pages to extract first.');return;}
+      options.order=(part?.order??this.organizer.getOrder()).join(',');options.rotations=(part?.turns??this.organizer.getTurns()).join(',');options.sources=(part?.sources??this.organizer.getSources()).join(',');if(part)options.extract=true;
     }
     if(tool.id==='rotate')options.degrees=Number(options.degrees);
     if(tool.id==='split')options.individualPdfResults=options.splitOutput==='pdfs';
@@ -1178,7 +1232,7 @@ class DocFlowV2 {
     this.setProcessing(true);this.message('Preparing files…');
     const progressMessage=(message:string)=>{if(generation===this.processingGeneration)this.message(message);};
     try{
-      let sourceFiles=watermarkImage?[...this.files,watermarkImage]:this.files;
+      let sourceFiles=watermarkImage?[...this.files,watermarkImage]:tool.id==='organize'?[...this.files,...this.organizerDraft.inserted]:this.files;
       if(this.scanReview){
         const abort=new AbortController();
         this.cancel=()=>abort.abort();
@@ -1187,7 +1241,7 @@ class DocFlowV2 {
       }
       if(generation!==this.processingGeneration)return;
       const input=await Promise.all(sourceFiles.map(async f=>({name:f.name,type:f.type,buffer:await f.arrayBuffer()})));
-      if(tool.id==='edit-pdf' && this.editor?.containsText){
+      if((isEditor(tool.id)||tool.id==='sign-visual')&&this.editor?.containsText){
         const response=await fetch(`${import.meta.env.BASE_URL}fonts/DocFlowSans.woff`);
         if(!response.ok)throw Error('Editor font unavailable. Reconnect and retry.');
         input.push({name:'DocFlowSans.woff',type:'font/ttf',buffer:await response.arrayBuffer()});
@@ -1253,7 +1307,8 @@ class DocFlowV2 {
       }else if(['protect-pdf','unlock-pdf','repair-pdf'].includes(tool.id)){
         const operation=tool.id==='protect-pdf'?'protect':tool.id==='unlock-pdf'?'unlock':'repair';
         const password=operation==='repair'?'':String(options.securityPassword??'');
-        const running=runQpdfOperation(operation,input[0]!,password,p=>progressMessage(p.message+' · '+p.percent+'%'));
+        const running=runQpdfOperation(operation,input[0]!,password,p=>progressMessage(p.message+' · '+p.percent+'%'),
+          operation==='protect'&&options.restrict===true?{ownerPassword:String(options.permissionsPassword),print:options.allowPrint as 'none',edit:options.allowEdit as 'none',copy:options.allowCopy===true}:undefined);
         this.cancel=running.cancel;
         result=await running.result;
         if(operation==='repair'){
@@ -1264,6 +1319,11 @@ class DocFlowV2 {
           this.cancel=()=>validation.abort();
           await verifyRepairedPdf(bytes,validation.signal,(page,total)=>progressMessage('Validating repaired page '+page+' of '+total));
         }
+      }else if(tool.id==='pdf-to-images'&&['docx','xlsx','pptx'].includes(String(options.format))){
+        let cancelled=false;this.cancel=()=>{cancelled=true;};
+        const {exportOffice}=await import('../pdf/officeExport');
+        result=await exportOffice(input[0]!.buffer,options.format as OfficeFormat,String(options.pages??''),this.files[0]!.name.replace(/\.pdf$/i,'')||'document',
+          (page,pages)=>progressMessage('Converting page '+page+' of '+pages+' · '+Math.round(page*100/pages)+'%'),()=>cancelled||generation!==this.processingGeneration);
       }else if(tool.id==='pdf-to-images'){
         let cancelled=false;
         this.cancel=()=>{cancelled=true;};
@@ -1422,6 +1482,8 @@ class DocFlowV2 {
       target.setSelectionRange(start,start);
       return;
     }
+    if(target instanceof HTMLInputElement&&target.name==='restrict')this.syncOptionGroups();
+    if(target instanceof HTMLSelectElement&&target.name==='format'&&this.tool?.id==='page-numbers')this.syncOptionGroups();
     if(target instanceof HTMLSelectElement&&target.name==='formTask')this.updateFormTask();
     if(target instanceof HTMLSelectElement&&target.name==='format'&&this.tool?.id==='pdf-to-images')this.updateExportFormat();
     if(target instanceof HTMLSelectElement&&target.name==='processingMode'){this.captureOptions();this.updateProcessingMode();}
@@ -1435,10 +1497,20 @@ class DocFlowV2 {
     }
     this.invalidateResult();
   }
+  /** Shows settings that only matter after another choice. */
+  private syncOptionGroups():void{
+    const show=(selector:string,on:boolean)=>{const group=this.root.querySelector<HTMLFieldSetElement>(selector);if(group){group.hidden=group.disabled=!on;}};
+    show('[data-permissions]',this.root.querySelector<HTMLInputElement>('[name=restrict]')?.checked===true);
+    show('[data-bates]',this.root.querySelector<HTMLSelectElement>('[data-options] [name=format]')?.value==='bates');
+  }
   private updateExportFormat():void{
-    const text=this.root.querySelector<HTMLSelectElement>('[data-options] [name=format]')?.value==='text';
-    const images=this.root.querySelector<HTMLElement>('[data-export-images]'),note=this.root.querySelector<HTMLElement>('[data-export-text]');
-    if(images)images.hidden=text;if(note)note.hidden=!text;
+    const format=this.root.querySelector<HTMLSelectElement>('[data-options] [name=format]')?.value??'',office:Record<string,string>={
+      docx:'Text, headings, lists, tables and pictures become editable in Word. Word arranges the text itself, so check the layout afterwards.',
+      xlsx:'Each page becomes a sheet. Tables keep their rows and columns, and amounts become numbers you can calculate with.',
+      pptx:'Each page becomes a slide with editable text boxes on top of the page’s graphics.'};
+    const show=(selector:string,on:boolean)=>{const node=this.root.querySelector<HTMLElement>(selector);if(node)node.hidden=!on;return node;};
+    show('[data-export-images]',format==='png'||format==='jpeg');show('[data-export-pages]',format!=='text');show('[data-export-text]',format==='text');
+    show('[data-export-office]',format in office)!.textContent=office[format]??'';
   }
   private updateFormTask():void{
     const creating=this.root.querySelector<HTMLSelectElement>('[name=formTask]')?.value==='create';
@@ -1484,13 +1556,65 @@ class DocFlowV2 {
     try{
       const data=typed?await typedSignature(this.root.querySelector<HTMLInputElement>('[name=signatureText]')?.value??''):this.signaturePad?.getData();
       if(generation!==this.signatureGeneration||editor!==this.editor||this.stage!=='work')return;
-      if(!data)throw Error('Draw a signature first or enter your name.');editor.placeSignature(data);this.invalidateResult();if(isPhone())this.closeOptions();this.message('Signature placed. Move or resize it on the page, then create a signed copy.');
+      if(!data)throw Error('Draw a signature first or enter your name.');
+      this.ownMarks[this.signing]=data;editor.placeSignature(data,this.signing==='initials'?90:220);this.signing='signature';this.invalidateResult();if(isPhone())this.closeOptions();this.message('Signature placed. Move or resize it on the page, then create a signed copy.');
     }catch(error){if(generation===this.signatureGeneration)this.message(error instanceof Error?error.message:'Signature could not be placed.');}
   }
   private syncImageLabel():void{
     if(!this.imagePreview)return;
     const label=this.root.querySelector<HTMLElement>('[data-page-label]');
     if(label)label.textContent=this.root.querySelector<HTMLElement>('[data-render-status]')?.textContent??'Image preview';
+  }
+  // ---- Viewer ----
+  private get night():boolean{try{return localStorage.getItem('docflow.night')==='1';}catch{return false;}}
+  private setNight(on:boolean):void{
+    try{localStorage.setItem('docflow.night',on?'1':'0');}catch{/* The choice then lasts until the next document. */}
+    this.root.querySelector('.df2-work')?.toggleAttribute('data-night',on);this.root.querySelector('[data-ph-do=night]')?.setAttribute('aria-pressed',String(on));
+  }
+  private mountViewer(controller:PreviewController,stage:HTMLElement,file:File):void{
+    const pane=this.root.querySelector<HTMLElement>('.df2-canvas-pane');if(!pane)return;
+    const viewer=new ViewerTools(controller.document,stage,pane,{
+      go:(page,rect)=>{if(this.phonePages)this.phonePages.go(page,true,rect?viewer.share(page,rect):0);else void(page===this.currentPage?Promise.resolve():this.showPage(page)).then(()=>{if(rect)stage.querySelector('[data-find-hit=current]')?.scrollIntoView({block:'center'});});},
+      mark:marks=>{this.pendingMarks=marks;this.currentPage=marks[0]!.page;void this.openFiles('annotate',[file]);},
+      note:toast,
+      recognise:()=>openSheet('This document has no readable text',[{items:[{icon:'scan',label:'Recognise the text',detail:'OCR makes a scan searchable, in English or German',run:()=>void this.openFiles('ocr',[file])}]}])
+    });
+    this.viewer=viewer;if(pane.querySelector('.df2-canvas-toolbar'))pane.querySelector('.df2-canvas-toolbar')!.after(viewer.bar);
+    this.setNight(this.night);
+    const side=this.root.querySelector<HTMLElement>('[data-viewer-side]');if(side&&!isPhone())void this.fillViewerSide(viewer,side);
+  }
+  private async fillViewerSide(viewer:ViewerTools,side:HTMLElement):Promise<void>{
+    const list=(title:string,rows:[string,string,number|null][],empty:string)=>{
+      const box=document.createElement('details'),summary=document.createElement('summary');box.open=rows.length>0;summary.textContent=title+(rows.length?' · '+rows.length:'');box.append(summary);
+      if(!rows.length){const note=document.createElement('p');note.textContent=empty;box.append(note);}
+      for(const [label,detail,page] of rows.slice(0,500)){const button=document.createElement('button');button.type='button';button.disabled=!page;const strong=document.createElement('b');strong.textContent=label;button.append(strong);if(detail){const small=document.createElement('small');small.textContent=detail;button.append(small);}if(page)button.addEventListener('click',()=>void this.showPage(page));box.append(button);}
+      return box;
+    };
+    const bookmarks=await viewer.bookmarks().catch(()=>[]);if(viewer!==this.viewer)return;
+    const first=list('Bookmarks',bookmarks.map(item=>['\u2003'.repeat(item.level)+item.title,'',item.page]),'This document has no bookmarks.');side.replaceChildren(first);
+    const comments=await viewer.comments().catch(()=>[]);if(viewer!==this.viewer)return;
+    side.append(list('Comments',comments.map(item=>[item.text||item.type,[item.text?item.type:'','page '+item.page,item.author,item.date].filter(Boolean).join(' · '),item.page]),'This document has no comments.'));
+  }
+  private async viewerList(kind:'bookmarks'|'comments'):Promise<void>{
+    const viewer=this.viewer;if(!viewer)return;
+    const items:SheetItem[]=kind==='bookmarks'?(await viewer.bookmarks().catch(()=>[])).map(item=>({icon:'bookmark',label:'\u2003'.repeat(item.level)+item.title,...(item.page?{detail:'Page '+item.page}:{}),disabled:!item.page,run:()=>void this.showPage(item.page!)}))
+      :(await viewer.comments().catch(()=>[])).map(item=>({icon:'note',label:item.text||item.type,detail:[item.text?item.type:'','page '+item.page,item.author,item.date].filter(Boolean).join(' · '),run:()=>void this.showPage(item.page)}));
+    if(viewer!==this.viewer)return;
+    if(!items.length){toast(kind==='bookmarks'?'This document has no bookmarks.':'This document has no comments.');return;}
+    openSheet(kind==='bookmarks'?'Bookmarks':'Comments',[{items:items.slice(0,500)}]);
+  }
+  private async printDocument():Promise<void>{
+    const viewer=this.viewer;if(!viewer)return;
+    try{
+      const job=await viewer.preparePrint((page,pages)=>toast('Preparing page '+page+' of '+pages+' for printing…'));if(!job||viewer!==this.viewer)return;
+      clearToast();
+      // Phones open the print window only straight from a tap.
+      if(isPhone())openSheet('Ready to print',[{items:[{icon:'print',label:'Print',run:job.print},{icon:'close',label:'Cancel',run:job.cancel}]}]);else job.print();
+    }catch(error){toast(error instanceof Error?error.message:'This document could not be printed.');}
+  }
+  private pageSheet():void{
+    const pages=this.preview?.pageCount??0;if(!pages)return;
+void askPage(this.currentPage,pages).then(page=>page?this.showPage(page):undefined);
   }
   // ---- Phone layout ----
   private get phoneView():'continuous'|'single'{try{return localStorage.getItem('docflow.phone-view')==='single'?'single':'continuous';}catch{return 'continuous';}}
@@ -1526,19 +1650,57 @@ class DocFlowV2 {
     const host=this.root.querySelector<HTMLElement>('[data-ph-props]');if(!host)return;
     const draw=mountObjectControls(host,editor),set=(action:string,change:(button:HTMLButtonElement)=>void)=>{const button=this.root.querySelector<HTMLButtonElement>(`[data-ph-do="${action}"]`);if(button)change(button);};
     editor.onState=()=>{
-      if(!isPhone()){host.hidden=true;return;}
       if(editor.selection)clearToast();
-      draw();this.root.querySelector('.df2-work')?.toggleAttribute('data-object',editor.selection!==undefined);
+      draw();this.root.querySelector('.df2-work')?.toggleAttribute('data-object',!host.hidden);
       set('undo',button=>{button.disabled=!editor.canUndo;});set('redo',button=>{button.disabled=!editor.canRedo;});
       set('source',button=>button.setAttribute('aria-pressed',String(editor.sourceSelection)));
-      for(const kind of ['text','native-highlight','rectangle','comment'])set('add:'+kind,button=>button.setAttribute('aria-pressed',String(editor.placement===kind)));
+      this.root.querySelectorAll('[data-ph-do^="add:"]').forEach(button=>button.setAttribute('aria-pressed',String('add:'+editor.placement===(button as HTMLElement).dataset.phDo)));
     };
+    const bar=this.root.querySelector<HTMLElement>('.ph-toolbar');if(bar&&isEditor(this.tool?.id))bar.dataset.group=this.tool!.id==='annotate'?'comment':'edit';
     if(isPhone()&&this.tool?.id==='edit-pdf'&&!this.editorDraft.history.canUndo)editor.setSourceSelection(true);
     editor.onState();
   }
+  /** A keyboard or screen reader press has no position on the page, so the item is placed for the person. */
+  private startTool(kind:EditObject['kind'],keyboard:boolean,content:{data?:string;text?:string}={}):void{
+    const editor=this.editor;if(!editor)return;
+    if(keyboard){editor.addNow(kind,content);return;}
+    editor.setSourceSelection(false);editor.beginPlacement(kind,content);if(!editor.toolStyle)toast('Tap the page where you want it.');
+  }
+  private signatureSheet(target:'signature'|'initials'):void{
+    const own=this.ownMarks[target],label=target==='signature'?'signature':'initials',editor=this.editor!;
+    const panel=(sheet:string)=>{this.signing=target;this.openPanel(sheet);const node=this.root.querySelector<HTMLElement>(sheet==='draw'?'[data-signature-pad-host]':'[name=signatureText]');node?.scrollIntoView({block:'nearest'});if(sheet==='type')node?.focus({preventScroll:true});};
+    openSheet(target==='signature'?'Your signature':'Your initials',[{items:[
+      ...(own?[{icon:'check',label:'Use my '+label+' again',detail:'Tap the page where you want it',run:()=>{editor.beginPlacement('signature',{data:own});toast('Tap the page where you want it.');}}]:[]),
+      {icon:'draw',label:'Draw',detail:'With your finger, a pen or the mouse',run:()=>panel('draw')},
+      {icon:'keyboard',label:'Type',run:()=>panel('type')},
+      {icon:'camera',label:'From a picture',detail:'A photo of your '+label+' on white paper',run:()=>void pickFiles('image/png,image/jpeg',false).then(async([picture])=>{
+        if(!picture||editor!==this.editor)return;
+        try{const data=await pictureSignature(picture);if(editor!==this.editor)return;this.ownMarks[target]=data;editor.placeSignature(data,target==='initials'?90:220);}
+        catch(error){toast(error instanceof Error?error.message:'This picture could not be used.');}
+      })}
+    ]}],'Stays on this device and is not saved');
+  }
+  private openInserted(file:File):Promise<PreviewController>{return file.arrayBuffer().then(buffer=>createPreview(buffer,document.createElement('canvas'),document.createElement('p')));}
+  private insertSheet():void{
+    const where=this.organizer?.selectedCount?'After the last selected page':'At the end of the document';
+    openSheet('Insert pages',[{items:[
+      {icon:'open',label:'From another PDF',detail:where,run:()=>void pickFiles('.pdf,application/pdf',false).then(([file])=>file?this.insertPdf(file):undefined)},
+      {icon:'file',label:'Blank page',detail:where,run:()=>{if(!this.organizer?.insert([{page:0,turns:0}]))toast('The limit of 1,000 pages is reached.');}}
+    ]}]);
+  }
+  private async insertPdf(file:File):Promise<void>{
+    const organizer=this.organizer,draft=this.organizerDraft;if(!organizer)return;
+    try{
+      validateInputBudget([...this.files,...draft.inserted,file].map(item=>item.size));toast('Opening '+file.name+'…');
+      const opened=await this.openInserted(file);if(organizer!==this.organizer){await opened.destroy();return;}
+      const number=draft.inserted.push(file);this.insertedPreviews[number-1]=opened;
+      if(organizer.insert(Array.from({length:opened.pageCount},(_,index)=>({page:index+1,turns:0,file:number}))))toast(opened.pageCount+(opened.pageCount===1?' page':' pages')+' inserted. Drag them to another place if needed.');
+      else toast('The result would have more than 1,000 pages.');
+    }catch(error){toast(error instanceof Error&&error.name==='PasswordException'?'This PDF has a password. Unlock it first.':error instanceof Error?error.message:'This PDF could not be opened.');}
+  }
   private syncPhoneOrganizer():void{
     const organizer=this.organizer,count=organizer?.selectedCount??0;
-    this.root.querySelectorAll<HTMLButtonElement>('[data-ph-do^="page:"]').forEach(button=>{button.disabled=!organizer||!count||button.dataset.phDo==='page:view'&&count!==1||button.dataset.phDo==='page:remove'&&count===organizer.getOrder().length;});
+    this.root.querySelectorAll<HTMLButtonElement>('[data-ph-do^="page:"]').forEach(button=>{button.disabled=button.dataset.phDo==='page:insert'?!organizer:!organizer||!count||button.dataset.phDo==='page:view'&&count!==1||button.dataset.phDo==='page:remove'&&count===organizer.getOrder().length;});
     const undo=this.root.querySelector<HTMLButtonElement>('[data-ph-do=undo]'),redo=this.root.querySelector<HTMLButtonElement>('[data-ph-do=redo]');if(undo)undo.disabled=!organizer?.canUndo;if(redo)redo.disabled=!organizer?.canRedo;
     const title=this.root.querySelector<HTMLElement>('[data-ph-title]');if(title&&this.tool?.id==='organize')title.textContent=count?count+' selected':phoneTitle(this.tool.id,this.tool.name);
   }
@@ -1583,7 +1745,7 @@ class DocFlowV2 {
   private recentSheet(id:number):void{
     const item=this.recents.find(id);if(!item)return;const {file}=item,pdf=/\.pdf$/i.test(file.name);
     const go=(tool:string,name:string,label:string):SheetItem=>({icon:name,label,run:()=>void this.openFiles(tool,[file])});
-    openSheet(file.name,[{items:pdf?[go('preview','eye','Open'),go('organize','organize','Organize pages'),go('edit-pdf','edit','Edit PDF'),go('sign-visual','sign','Sign'),go('pdf-to-images','export','Export PDF'),go('merge','combine','Combine files'),go('compress','compress','Compress PDF')]:[go('images-to-pdf','create','Create PDF')]},
+    openSheet(file.name,[{items:pdf?[go('preview','eye','Open'),go('organize','organize','Organize pages'),go('edit-pdf','edit','Edit PDF'),go('annotate','note','Comment'),go('sign-visual','sign','Fill & Sign'),go('pdf-to-images','export','Export PDF'),go('merge','combine','Combine files'),go('compress','compress','Compress PDF')]:[go('images-to-pdf','create','Create PDF')]},
       {items:[{icon:'share',label:'Share or save',run:()=>void this.shareFile(file)},{icon:'trash',label:'Remove from this list',detail:'The original file on your phone is not deleted',danger:true,run:()=>{this.recents.removeId(id);this.home();}}]}],fileSize(file.size));
   }
   private fileSheet(index:number):void{
@@ -1605,18 +1767,20 @@ class DocFlowV2 {
     const choose=(value:'continuous'|'single')=>{try{localStorage.setItem('docflow.phone-view',value);}catch{/* The choice then lasts until the next visit. */}this.captureOptions();this.workspace();};
     openSheet('View settings',[{items:[
       {icon:'pages',label:'Continuous',detail:'Scroll through all pages',checked:this.phoneView==='continuous',run:()=>choose('continuous')},
-      {icon:'file',label:'Single page',detail:'Swipe between pages, and select and copy text',checked:this.phoneView==='single',run:()=>choose('single')}
+      {icon:'file',label:'Single page',detail:isPhone()?'Swipe between pages':'One page at a time',checked:this.phoneView==='single',run:()=>choose('single')}
     ]}]);
   }
   private workMenu():void{
     const tool=this.tool!,file=this.files[0]!,items:SheetItem[]=[];
     if(tool.id==='preview'){
-      items.push({icon:'pages',label:'View settings',detail:this.phoneView==='continuous'?'Continuous':'Single page',run:()=>this.viewSheet()},
+      items.push({icon:'bookmark',label:'Bookmarks',run:()=>void this.viewerList('bookmarks')},{icon:'note',label:'Comments',run:()=>void this.viewerList('comments')},
+        {icon:'number',label:'Go to page',detail:'Page '+this.currentPage+' of '+(this.preview?.pageCount??1),run:()=>this.pageSheet()},
+        {icon:'pages',label:'View settings',detail:this.phoneView==='continuous'?'Continuous':'Single page',run:()=>this.viewSheet()},{icon:'moon',label:'Night mode',checked:this.night,run:()=>this.setNight(!this.night)},{icon:'print',label:'Print',run:()=>void this.printDocument()},
         {icon:'export',label:'Export PDF',run:()=>void this.openFiles('pdf-to-images',[file])},{icon:'combine',label:'Combine files',run:()=>void this.openFiles('merge',[file])},{icon:'lock',label:'Protect PDF',run:()=>void this.openFiles('protect-pdf',[file])},
         {icon:'info',label:'Document information',detail:fileSize(file.size),run:()=>void this.openFiles('metadata',[file])},{icon:'download',label:'Save a copy',run:()=>this.saveFile(file)});
     }
     if(tool.id==='organize')items.push({icon:'check',label:'Select all pages',run:()=>this.organizer?.act('select-all')},{icon:'close',label:'Clear selection',disabled:!this.organizer?.selectedCount,run:()=>this.organizer?.act('clear')},{icon:'undo',label:'Reset page order',run:()=>this.organizer?.act('reset')});
-    if(['edit-pdf','sign-visual','forms'].includes(tool.id))items.push({icon:'settings',label:tool.id==='forms'?'Form fields':'All settings',run:()=>this.openPanel()});
+    if(['edit-pdf','annotate','sign-visual','forms'].includes(tool.id))items.push({icon:'settings',label:tool.id==='forms'?'Form fields':'All settings',run:()=>this.openPanel()});
     if(this.revisions.peek('previous'))items.push({icon:'undo',label:'Previous version',run:()=>void this.openRevision('previous')});
     if(this.revisions.peek('next'))items.push({icon:'redo',label:'Next version',run:()=>void this.openRevision('next')});
     items.push({icon:'open',label:tool.multiple?'Add files':'Open another file',run:()=>this.root.querySelector<HTMLInputElement>('[data-add-file]')?.click()});
@@ -1639,26 +1803,36 @@ class DocFlowV2 {
     const file=this.files[0];if(!file)return true;
     if(action==='menu'){this.workMenu();return true;}
     if(action==='share'){await this.shareFile(file);return true;}
-    if(action==='find'){await this.openFiles('text-search',[file]);return true;}
+    if(action==='find'){this.viewer?.open();return true;}
+    if(action==='night'){this.setNight(!this.night);return true;}
+    if(action==='view'){this.viewSheet();return true;}
+    if(action==='print'){await this.printDocument();return true;}
     if(action==='all-tools'){openSheet('All tools',this.toolItems(file).map(section=>({...section,grid:true})),file.name);return true;}
     if(action.startsWith('go:')){await this.openFiles(action.slice(3),[file]);return true;}
-    if(action.startsWith('sheet:')){this.openPanel(action.slice(6));return true;}
+    if(action==='page:insert'){this.insertSheet();return true;}
+    if(action==='page:extract'){this.extracting=true;await this.execute();return true;}
     if(this.tool?.id==='organize'){this.organizer?.act((action.startsWith('page:')?action.slice(5):action) as OrganizerAction);return true;}
     if(!editor)return true;
     if(action==='undo'){editor.undo();return true;}
     if(action==='redo'){editor.redo();return true;}
     if(this.root.querySelector('[data-options-pane].opened'))this.closeOptions();
+    if(action.startsWith('group:')){const group=action.slice(6);this.root.querySelector<HTMLElement>('.ph-toolbar')!.dataset.group=group;editor.beginPlacement(null);editor.setSourceSelection(group==='edit');this.root.querySelector<HTMLElement>(`[data-group="${group}"] button`)?.focus({preventScroll:true});return true;}
+    if(action==='signature'||action==='initials'){this.signatureSheet(action);return true;}
+    if(action==='shapes'){
+      const shape=(kind:EditObject['kind'],name:string,label:string):SheetItem=>({icon:name,label,run:()=>this.startTool(kind,event.detail===0)});
+      openSheet('Shapes',[{items:[shape('line','line','Line'),shape('arrow','arrow','Arrow'),shape('outline','box','Rectangle'),shape('ellipse','oval','Oval'),shape('rectangle','boxFill','Filled box')]}]);return true;
+    }
+    if(action==='stamps'){openSheet('Stamps',[{items:stampWords.map(text=>({icon:'stamp',label:text,run:()=>this.startTool('stamp',event.detail===0,{text})}))}],'Tap one, then tap the page. The words can be changed.');return true;}
+    if(action==='date'){this.startTool('text',event.detail===0,{text:new Date().toLocaleDateString(undefined,{day:'2-digit',month:'2-digit',year:'numeric'})});return true;}
     if(action==='source'){editor.beginPlacement(null);editor.setSourceSelection(!editor.sourceSelection);toast(editor.sourceSelection?'Tap text or a picture on the page to change it.':'Existing text is locked.');return true;}
     if(action==='image'){
       const [image]=await pickFiles('image/png,image/jpeg',false);if(!image||editor!==this.editor)return true;
       if(!['image/png','image/jpeg'].includes(image.type)||image.size>10*1024*1024){toast('Choose a PNG or JPEG smaller than 10 MB.');return true;}
-      const reader=new FileReader();reader.onload=()=>{if(editor===this.editor&&typeof reader.result==='string'){editor.addNow('image',reader.result);toast('Drag the picture to move it. Pull a corner to resize it.');}};reader.readAsDataURL(image);return true;
+      const reader=new FileReader();reader.onload=()=>{if(editor===this.editor&&typeof reader.result==='string'){editor.addNow('image',{data:reader.result});toast('Drag the picture to move it. Pull a corner to resize it.');}};reader.readAsDataURL(image);return true;
     }
     if(action.startsWith('add:')){
       const kind=action.slice(4) as EditObject['kind'];
-      // A keyboard or screen reader press has no position on the page, so the item is placed for the person.
-      if(event.detail===0){editor.addNow(kind);return true;}
-      if(editor.placement===kind)editor.beginPlacement(null);else{editor.beginPlacement(kind);toast('Tap the page where you want it.');}
+      if(editor.placement===kind)editor.beginPlacement(null);else this.startTool(kind,event.detail===0);
     }
     return true;
   }

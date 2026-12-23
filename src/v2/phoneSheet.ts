@@ -68,3 +68,16 @@ export function toast(message:string):void{
   if(!node){node=document.createElement('div');node.className='ph-toast';node.setAttribute('role','status');document.body.append(node);}
   node.textContent=message;node.hidden=false;clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>{node.hidden=true;},3600);
 }
+/** Asks for a page number in a small window. Resolves with null when it is closed. */
+export function askPage(current:number,pages:number):Promise<number|null>{
+  return new Promise(resolve=>{
+    const dialog=document.createElement('dialog');dialog.className='df2-ask';dialog.setAttribute('aria-labelledby','df2-ask-title');
+    dialog.innerHTML=`<form><h2 id="df2-ask-title">Go to page</h2><input type="number" inputmode="numeric" min="1" max="${pages}" step="1" required value="${current}" aria-label="Page number, 1 to ${pages}"><p>1 – ${pages}</p><div><button type="button" class="df2-btn df2-btn-outline">Cancel</button><button type="submit" class="df2-btn df2-btn-main">Go</button></div></form>`;
+    let page:number|null=null;const field=dialog.querySelector('input')!;
+    dialog.querySelector('form')!.addEventListener('submit',event=>{event.preventDefault();page=field.valueAsNumber;dialog.close();});
+    dialog.querySelector('[type=button]')!.addEventListener('click',()=>dialog.close());
+    dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
+    dialog.addEventListener('close',()=>{dialog.remove();resolve(page);});
+    document.body.append(dialog);dialog.showModal();field.select();
+  });
+}

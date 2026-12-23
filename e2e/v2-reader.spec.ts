@@ -5,6 +5,8 @@ const base='/zubaer-ahmed-PDF-TEST/';
 async function open(page:Page){
   const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica);
   for(let i=1;i<=3;i++){const p=pdf.addPage([400,600]);p.drawText('Reader page '+i+' selectable text',{x:30,y:530,size:18,font});if(i===2)p.setRotation(degrees(90));}
+  // These checks cover the single-page display; the continuous one has its own tests.
+  await page.addInitScript(()=>localStorage.setItem('docflow.phone-view','single'));
   const source=Buffer.from(await pdf.save());await page.goto(base+'#/tools/preview');await expect(page.locator('[data-file-input]')).toBeVisible();
   await page.locator('[data-file-input]').setInputFiles({name:'reader.pdf',mimeType:'application/pdf',buffer:source});await expect(page.locator('[data-reader-layer]')).toContainText('Reader page 1');return source;
 }

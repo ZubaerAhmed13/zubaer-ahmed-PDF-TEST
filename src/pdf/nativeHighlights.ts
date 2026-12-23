@@ -1,6 +1,8 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRef, PDFString } from 'pdf-lib';
 import { displaySize, pdfBounds, toDisplay, toPdf, type EditObject, type PageFrame } from './editModel';
+import { readMarkup, writeMarkup } from './markup';
 const n = PDFName.of;
+const readable = new Set(['/Highlight', '/Underline', '/StrikeOut', '/Ink', '/Line', '/Circle', '/Square', '/Stamp']);
 function numbers(value: unknown, length: number): number[] | undefined {
     if (!(value instanceof PDFArray) || value.size() !== length)
         return;
@@ -31,16 +33,29 @@ export function inspectNativeHighlights(doc: PDFDocument, frames: PageFrame[]): 
     doc.getPages().forEach((page, index) => {
         for (const [i, ref] of (page.node.Annots()?.asArray() ?? []).entries()) {
             const item = doc.context.lookup(ref);
-            if (!(item instanceof PDFDict) || item.get(n('Subtype'))?.toString() !== '/Highlight')
+            const subtype = item instanceof PDFDict ? item.get(n('Subtype'))?.toString() ?? '' : '';
+            if (!(item instanceof PDFDict) || !readable.has(subtype))
                 continue;
-            preserved++;
+            const highlight = subtype === '/Highlight';
+            if (highlight)
+                preserved++;
             try {
                 if (!(ref instanceof PDFRef) || references.get(ref.toString()) !== 1 || item.has(n('IRT')) || item.has(n('OC')) || repliedTo.has(ref.toString()))
                     continue;
                 const flags = item.lookup(n('F'));
                 if (flags !== undefined && (!(flags instanceof PDFNumber) || !Number.isInteger(flags.asNumber()) || flags.asNumber() < 0 || flags.asNumber() > 1023 || (flags.asNumber() & ~4) !== 0))
                     continue;
-                const quad = numbers(item.lookup(n('QuadPoints')), 8), rect = numbers(item.lookup(n('Rect')), 4);
+                const lines = item.lookup(n('QuadPoints'));
+                if (!highlight || (lines instanceof PDFArray && lines.size() > 8)) {
+                    const mark = readMarkup(item, subtype, frames[index]!);
+                    if (mark) {
+                        objects.push({ ...mark, id: `markup-${index}-${i}`, originalId: `${index}:${ref}`, page: index + 1 });
+                        if (highlight)
+                            preserved--;
+                    }
+                    continue;
+                }
+                const quad = numbers(lines, 8), rect = numbers(item.lookup(n('Rect')), 4);
                 if (!quad || !rect)
                     continue;
                 const xs = [quad[0]!, quad[2]!, quad[4]!, quad[6]!], ys = [quad[1]!, quad[3]!, quad[5]!, quad[7]!];
@@ -96,6 +111,10 @@ export function removeAnnotationReferences(doc: PDFDocument, removed: Set<string
     });
 }
 export function writeNativeHighlight(doc: PDFDocument, frame: PageFrame, o: EditObject, prior?: PDFDict): void {
+    if (o.parts?.length) {
+        writeMarkup(doc, frame, o, prior);
+        return;
+    }
     const box = pdfBounds(frame, o), opacity = o.opacity ?? .28;
     if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1)
         throw new Error('Invalid highlight opacity.');

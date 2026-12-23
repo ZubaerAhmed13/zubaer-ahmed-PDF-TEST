@@ -7,6 +7,7 @@ import {
   PDFCheckBox,
   PDFDropdown,
   PDFOptionList,
+  PDFPage,
   PDFRadioGroup,
   PDFTextField,
   StandardFonts,
@@ -14,7 +15,9 @@ import {
   rgb
 } from 'pdf-lib';
 import { PdfOperationError } from './errors';
-import { MAX_FILE_BYTES, MAX_TOTAL_BYTES } from './resourceBudget';
+import { displaySize, toPdf } from './editModel';
+import { visibleFrame } from './directEdit';
+import { MAX_FILE_BYTES, MAX_PAGES, MAX_TOTAL_BYTES } from './resourceBudget';
 import { parsePageOrder, parsePageSelection, parseRequiredPageSelection, parseSplitRanges } from './pageRanges';
 import {pdfChoiceOptions,setPdfChoiceValues,updatePdfChoiceAppearance} from './formChoices';
 import type { InputFile, OperationProgress, OperationResult, OutputFile } from './types';
@@ -159,17 +162,49 @@ export async function organizePdf(files: InputFile[], options: Record<string, un
   const file = files[0];
   if (!file) throw new PdfOperationError('INPUT_REQUIRED', 'Choose a PDF to organize.');
   const source = await loadPdf(file);
-  const order = parsePageOrder(asString(options.order), source.getPageCount());
   const output = await PDFDocument.create();
-  const pages = await output.copyPages(source, order);
   const turns = asString(options.rotations).split(',').map(Number);
+  const sources = asString(options.sources).split(',').map(Number), mixed = sources.some(value => value > 0) || /(^|,)\s*0\s*(,|$)/.test(asString(options.order));
+  const pages: PDFPage[] = [];
+  if (!mixed) pages.push(...await output.copyPages(source, parsePageOrder(asString(options.order), source.getPageCount())));
+  else {
+    // Pages from several PDFs and blank pages (number 0) are put together in the chosen order.
+    const documents = [source];
+    for (const extra of files.slice(1)) documents.push(await loadPdf(extra));
+    const order = asString(options.order).split(',').map(Number);
+    if (order.length > MAX_PAGES) throw new PdfOperationError('RESOURCE_LIMIT', 'Organized PDFs support at most 1,000 output pages. Remove pages or duplicate fewer pages.');
+    const wanted = documents.map((_, d) => order.flatMap((page, i) => (sources[i] ?? 0) === d && page > 0 ? [page - 1] : []));
+    const copies: PDFPage[][] = [];
+    for (const [d, document] of documents.entries()) {
+      if (wanted[d]!.some(page => !Number.isInteger(page) || page >= document.getPageCount())) throw new PdfOperationError('INVALID_PAGE_ORDER', 'Invalid page in order.');
+      copies.push(wanted[d]!.length ? await output.copyPages(document, wanted[d]!) : []);
+    }
+    const next = documents.map(() => 0), first = copies.flat()[0];
+    let size: [number, number] = first ? visibleSize(first) : [595.28, 841.89];
+    order.forEach((page, i) => {
+      if (page === 0) { pages.push(blankPage(output, size)); return; }
+      const d = sources[i] ?? 0, copy = copies[d]?.[next[d]!++];
+      if (!copy) throw new PdfOperationError('INVALID_PAGE_ORDER', 'Invalid page in order.');
+      size = visibleSize(copy); pages.push(copy);
+    });
+  }
   pages.forEach((page, index) => {
     const turn = turns[index];
     if (turn && Number.isInteger(turn)) page.setRotation(degrees((((page.getRotation().angle + turn * 90) % 360) + 360) % 360));
     output.addPage(page);
     progress(emit, 'processing', index + 1, pages.length, `Applied page ${index + 1} of ${pages.length}`);
   });
-  return { outputs: [pdfOutput('organized.pdf', await savePdf(output))] };
+  return { outputs: [pdfOutput(options.extract === true ? 'extracted-pages.pdf' : 'organized.pdf', await savePdf(output))] };
+}
+/** A blank page takes the size of the page before it, as it appears on screen. */
+function visibleSize(page: PDFPage): [number, number] {
+  const box = page.getCropBox();
+  return Math.abs(page.getRotation().angle) % 180 === 90 ? [box.height, box.width] : [box.width, box.height];
+}
+function blankPage(output: PDFDocument, size: [number, number]): PDFPage {
+  const page = PDFPage.create(output);
+  page.setSize(...size);
+  return page;
 }
 
 export async function rotatePdf(files: InputFile[], options: Record<string, unknown>, emit: Progress): Promise<OperationResult> {
@@ -199,17 +234,24 @@ export async function addPageNumbers(files: InputFile[], options: Record<string,
   const size = Math.max(6, Math.min(72, asNumber(options.fontSize, 11)));
   const margin = Math.max(4, asNumber(options.margin, 24));
   const format = asString(options.format, 'page-total');
+  const position = asString(options.position, 'bottom-center');
+  const digits = Math.max(1, Math.min(12, Math.floor(asNumber(options.digits, 6))));
+  const prefix = asString(options.prefix).slice(0, 60), suffix = asString(options.suffix).slice(0, 60);
   let number = start;
   pages.forEach((page, index) => {
     if (selection.has(index)) {
-      const text = format === 'number' ? `${number}` : format === 'page' ? `Page ${number}` : format === 'fraction' ? `${number} / ${selection.size}` : `Page ${number} of ${selection.size}`;
-      const width = font.widthOfTextAtSize(text, size);
-      page.drawText(text, { x: Math.max(margin, (page.getWidth() - width) / 2), y: margin, size, font, color: rgb(0.12, 0.12, 0.12) });
+      const text = format === 'number' ? `${number}` : format === 'page' ? `Page ${number}` : format === 'fraction' ? `${number} / ${selection.size}` : format === 'bates' ? `${prefix}${String(number).padStart(digits, '0')}${suffix}` : `Page ${number} of ${selection.size}`;
+      let width: number;
+      try { width = font.widthOfTextAtSize(text, size); } catch { throw new PdfOperationError('UNSUPPORTED_TEXT', 'The text before or after the number contains characters this font does not support. Use Latin letters and numbers.'); }
+      // Numbers stand upright in the page as it is seen, also when it is turned or cropped.
+      const frame = visibleFrame(page), view = displaySize(frame), x = position.endsWith('left') ? margin : position.endsWith('right') ? view.width - margin - width : Math.max(margin, (view.width - width) / 2);
+      const [px, py] = toPdf(frame, Math.max(0, x), position.startsWith('top') ? margin + size * .75 : view.height - margin);
+      page.drawText(text, { x: px, y: py, size, font, color: rgb(0.12, 0.12, 0.12), rotate: degrees(frame.rotation) });
       number += 1;
     }
     progress(emit, 'processing', index + 1, pages.length, `Numbered page ${index + 1} of ${pages.length}`);
   });
-  return { outputs: [pdfOutput('numbered.pdf', await savePdf(doc))] };
+  return { outputs: [pdfOutput(format === 'bates' ? 'bates-numbered.pdf' : 'numbered.pdf', await savePdf(doc))] };
 }
 
 export async function addWatermark(files: InputFile[], options: Record<string, unknown>, emit: Progress): Promise<OperationResult> {

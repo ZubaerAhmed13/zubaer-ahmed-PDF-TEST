@@ -15,7 +15,7 @@ const MAX_DIMENSION = 2200;
 
 /** All coordinates are normalized within the *rendered, rotated* PDF.js viewport, top-left origin. */
 export function validateRedactions(input: unknown, pages: number): RedactionRect[] {
-  if (!Array.isArray(input) || input.length < 1 || input.length > 120) throw Error('Choose between one and 120 redaction areas.');
+  if (!Array.isArray(input) || input.length < 1 || input.length > 500) throw Error('Choose between one and 500 redaction areas.');
   return input.map((value) => {
     if (!value || typeof value !== 'object') throw Error('Invalid redaction area.');
     const item = value as Record<string, unknown>;

@@ -3,10 +3,10 @@ import {EditHistory} from '../pdf/editModel';
 /** Session state outlives disposable editor/organiser DOM. Never store passwords. */
 export interface EditorDraft { history: EditHistory; initialized: boolean; selected: string | null; native: {enabled:boolean;selected:string|null;pending:Record<string,{text:string;font:'original'|'docflow'}>}; }
 export const createEditorDraft=():EditorDraft=>({history:new EditHistory(),initialized:false,selected:null,native:{enabled:false,selected:null,pending:{}}});
-/** One output page: which source page it shows and how many quarter turns were added. */
-export interface OrganizerPage { page:number; turns:number; }
-export interface OrganizerDraft { order:OrganizerPage[]; history:OrganizerPage[][]; future:OrganizerPage[][]; }
-export const createOrganizerDraft=():OrganizerDraft=>({order:[],history:[],future:[]});
+/** One output page: which source page it shows and how many quarter turns were added. Page 0 is blank; `file` counts inserted PDFs from 1. */
+export interface OrganizerPage { page:number; turns:number; file?:number; }
+export interface OrganizerDraft { order:OrganizerPage[]; history:OrganizerPage[][]; future:OrganizerPage[][]; inserted:File[]; }
+export const createOrganizerDraft=():OrganizerDraft=>({order:[],history:[],future:[],inserted:[]});
 export function safeOptionValues(form:HTMLFormElement):Record<string,string|boolean>{
   const values:Record<string,string|boolean>={};
   for(const el of form.elements){

@@ -7,7 +7,10 @@ export interface QpdfRequest {
   operation: QpdfOperation;
   file: InputFile;
   password: string;
+  restrictions?: QpdfRestrictions;
 }
+/** Limits that PDF programs apply for readers who do not know the permissions password. */
+export interface QpdfRestrictions { ownerPassword: string; print: 'full' | 'low' | 'none'; edit: 'all' | 'annotate' | 'form' | 'none'; copy: boolean }
 
 export type QpdfResponse =
   | { requestId: string; type: 'progress'; progress: OperationProgress }

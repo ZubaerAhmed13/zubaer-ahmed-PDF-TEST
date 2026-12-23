@@ -132,9 +132,9 @@ test('native highlights reopen for editing on a rotated CropBox without ghost pi
   const writes:string[]=[];
   page.on('request',r=>{if(!['GET','HEAD'].includes(r.method()))writes.push(r.url());});
   await upload(page,await highlightFixture());
-  const add=page.getByRole('button',{name:'Editable highlight',exact:true});
+  const add=page.locator('[data-editor-add=native-highlight]');
   const marks=page.locator('.df2-edit-native-highlight');
-  await add.click();
+  await add.press('Enter');
   await property(page,'x','40');await property(page,'y','65');
   await property(page,'width','100');await property(page,'height','35');
   const first=await download(page);
@@ -180,14 +180,14 @@ test('native highlights reopen for editing on a rotated CropBox without ghost pi
   expect(writes).toEqual([]);
 });
 
-test('multi-region highlights remain intact on phone exports',async({page})=>{
+test('highlights over several lines can be edited and stay unchanged when they are not',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto(base+'#/tools/edit-pdf');
   const original=await highlightFixture(true);
   await upload(page,original);
   await showOptions(page);
-  await expect(page.getByText(/1 existing highlight is kept unchanged/)).toBeVisible();
-  await expect(page.locator('.df2-edit-native-highlight')).toHaveCount(0);
+  await expect(page.getByText(/existing highlight is kept unchanged/)).toHaveCount(0);
+  await expect(page.locator('.df2-edit-native-highlight')).toHaveCount(1);
   const before=await highlights(original),after=await highlights(await download(page));
   expect(after.map(mark=>mark.toString())).toEqual(before.map(mark=>mark.toString()));
 });
@@ -195,7 +195,7 @@ test('multi-region highlights remain intact on phone exports',async({page})=>{
 test('applying and undoing a source text change keeps editable highlight pixels out of the canvas',async({page})=>{
   await page.goto(base+'#/tools/edit-pdf');
   await upload(page,await highlightFixture());
-  await page.getByRole('button',{name:'Editable highlight',exact:true}).click();
+  await page.locator('[data-editor-add=native-highlight]').press('Enter');
   await property(page,'x','40');await property(page,'y','65');
   await property(page,'width','100');await property(page,'height','35');
   const source=await download(page);
@@ -223,8 +223,8 @@ test('an unsupported custom page scale clears stale editor objects and blocks ex
   await page.goto(base+'#/tools/edit-pdf');
   const original=await highlightFixture();
   await upload(page,original);
-  const add=page.getByRole('button',{name:'Editable highlight',exact:true});
-  await add.click();
+  const add=page.locator('[data-editor-add=native-highlight]');
+  await add.press('Enter');
   const bytes=await download(page),doc=await PDFDocument.load(bytes);
   doc.getPage(0).node.set(PDFName.of('UserUnit'),doc.context.obj(2));
   await page.getByRole('button',{name:'Return to editing'}).click();
@@ -236,6 +236,6 @@ test('an unsupported custom page scale clears stale editor objects and blocks ex
   await upload(page,original,true);
   await expect(add).toBeVisible();
   await expect(page.locator('[data-run]')).toBeEnabled();
-  await add.click();
+  await add.press('Enter');
   expect(await highlights(await download(page))).toHaveLength(1);
 });

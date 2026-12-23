@@ -24,7 +24,7 @@ test('everyday words find the right tool on the home page and in the search wind
   await search.fill('');const all=await page.locator('.df2-toolcard').count(),office=all>29;
   await search.fill('word');
   if(office)await expect(first).toContainText('Office to PDF');
-  else{await expect(page.locator('[data-no-tools]')).toBeVisible();await expect(page.locator('[data-no-tools]')).toContainText('not available yet');}
+  else{await expect(first).toContainText('Export PDF');await search.fill('word to pdf');await expect(page.locator('[data-no-tools]')).toBeVisible();await expect(page.locator('[data-no-tools]')).toContainText('not available yet');}
   await search.fill('');await expect(page.locator('.df2-toolcard')).toHaveCount(all);await expect(page.locator('[data-no-tools]')).toBeHidden();
   await page.getByRole('button',{name:'Search PDF tools'}).click();await page.getByLabel('Find PDF tools').fill('make it smaller');await expect(page.locator('.df2-search-results button').first()).toContainText('Compress PDF');
 });

@@ -19,9 +19,12 @@ import {
   type EditPlan,
   type PageFrame,
   type EditObject,
+  isFillMark,
+  isMarkup,
 } from "./editModel";
 import type { InputFile, OperationResult } from "./types";
 import { PdfOperationError } from "./errors";
+import { drawFillMark, writeMarkup } from "./markup";
 import { inspectNativeHighlights, removeAnnotationReferences, writeNativeHighlight } from "./nativeHighlights";
 
 const name = (value: string): PDFName => PDFName.of(value);
@@ -46,6 +49,10 @@ export function frameFor(page: ReturnType<PDFDocument["getPage"]>): PageFrame {
   const unit = page.node.lookup(name('UserUnit'));
   if (unit !== undefined && (!(unit instanceof PDFNumber) || unit.asNumber() !== 1))
     throw new PdfOperationError('UNSUPPORTED_PAGE_SCALE', 'This PDF uses a custom page scale that Edit PDF cannot position accurately yet. Use another tool or keep the original unchanged.');
+  return visibleFrame(page);
+}
+/** The part of the page that is shown, with its rotation. */
+export function visibleFrame(page: ReturnType<PDFDocument["getPage"]>): PageFrame {
   const crop = page.getCropBox(),
     media = page.getMediaBox();
   const x = Math.max(crop.x, media.x),
@@ -115,10 +122,11 @@ export async function inspectDirectEdit(
   if (!files[0]) throw new Error("Choose a PDF first.");
   const doc = await PDFDocument.load(files[0].buffer, { updateMetadata: false });
   const { frames, objects, preservedHighlights } = inspectDocument(doc);
-  const highlights = objects.filter(o => o.kind === 'native-highlight');
+  const onPage = (o: EditObject): boolean => o.kind === 'native-highlight' || isMarkup(o.kind);
+  const highlights = objects.filter(onPage);
   const editableHighlights = options.limitHighlights === true ? highlights.slice(0, MAX_EDIT_OBJECTS) : highlights;
   const overlayIds = new Set(editableHighlights.map(o => o.originalId!));
-  const annotations = objects.filter(o => o.kind !== 'native-highlight' || overlayIds.has(o.originalId!));
+  const annotations = objects.filter(o => !onPage(o) || overlayIds.has(o.originalId!));
   // The source file is retained separately. Its editable highlight appearances are
   // omitted from this disposable canvas copy so moved/deleted marks do not linger.
   removeAnnotationReferences(doc, overlayIds);
@@ -212,7 +220,7 @@ async function applyEdits(
         item = doc.context.lookup(ref);
       if (!(item instanceof PDFDict)) continue;
       const subtype = item.get(name("Subtype"))?.toString();
-      if (subtype === "/Text" || subtype === "/Highlight") existing.set(id, item);
+      if (originalObjects.has(id) || subtype === "/Text" || subtype === "/Highlight") existing.set(id, item);
     }
   });
   for (const o of plan.objects) {
@@ -274,6 +282,10 @@ async function applyEdits(
       page.drawImage(image, { x, y, width: o.width, height: o.height, rotate });
     } else if (o.kind === "native-highlight") {
       writeNativeHighlight(doc, frame, o, o.originalId ? existing.get(o.originalId) : undefined);
+    } else if (isMarkup(o.kind)) {
+      writeMarkup(doc, frame, o, o.originalId ? existing.get(o.originalId) : undefined);
+    } else if (isFillMark(o.kind)) {
+      drawFillMark(page, frame, o);
     } else if (o.kind === "comment") {
       const box = pdfBounds(frame, o);
       const prior = o.originalId ? existing.get(o.originalId) : undefined;

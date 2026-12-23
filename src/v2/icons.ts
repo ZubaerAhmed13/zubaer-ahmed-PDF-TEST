@@ -59,6 +59,16 @@ const paths:Record<string,string>={
   shield:'<path d="M12 3.600 19 6v5.600c0 4.300-2.900 7.400-7 8.800-4.100-1.400-7-4.500-7-8.800V6z"/><path d="m9 11.800 2.200 2.200 3.900-4.200"/>',
   star:'<path d="m12 4 2.500 5.100 5.600.8-4 4 .900 5.600-5-2.700-5 2.700.900-5.600-4-4 5.600-.800z"/>',
   grip:'<path d="M9.200 6h.01M14.800 6h.01M9.200 12h.01M14.800 12h.01M9.200 18h.01M14.800 18h.01" stroke-width="2.600"/>',
+  underline:'<path d="M7.500 4.500v6.500a4.500 4.500 0 0 0 9 0V4.500M5.500 19.500h13"/>',
+  strike:'<path d="M16.500 7.200c-.500-1.700-2.200-2.700-4.500-2.700-2.600 0-4.400 1.300-4.400 3.300 0 3.400 9.300 2.900 9.300 7.600 0 2.200-2 3.600-4.800 3.600-2.600 0-4.500-1.200-5-3.200M4 12h16"/>',
+  draw:'<path d="M3.500 17.500c2.500-6 5-10.500 7-9.500 2.300 1.200-3.500 8.500-1.500 9.500 2 1 4.500-6.500 6.500-5.500 1.600.800-1.500 5 0 5.500 1.300.500 3-.500 5-2.500"/>',
+  dot:'<circle cx="12" cy="12" r="4.200" fill="currentColor"/>',
+  line:'<path d="M5 19 19 5"/>',arrow:'<path d="M5 19 18.500 5.500M10 5h9v9"/>',oval:'<ellipse cx="12" cy="12" rx="8.500" ry="6"/>',box:'<rect x="4" y="6" width="16" height="12" rx="1"/>',boxFill:'<rect x="4" y="6" width="16" height="12" rx="1" fill="currentColor"/>',
+  calendar:'<rect x="4" y="5.500" width="16" height="14.500" rx="2.200"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4"/>',
+  initials:'<path d="M4 18 8 6l4 12M5.400 14h5.200M15 6v12M15 6h3a2.800 2.800 0 0 1 0 5.700h-3"/>',
+  bookmark:'<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4.200L6 20V5a1 1 0 0 1 1-1z"/>',
+  moon:'<path d="M19.500 14.200A8 8 0 0 1 9.800 4.500a8 8 0 1 0 9.700 9.700z"/>',
+  print:'<path d="M7 9V4h10v5M7 17H5.500A1.500 1.500 0 0 1 4 15.500v-5A1.500 1.500 0 0 1 5.500 9h13a1.500 1.500 0 0 1 1.500 1.500v5a1.500 1.500 0 0 1-1.500 1.500H17"/><path d="M7 14h10v6H7z"/>',
   minus:'<circle cx="12" cy="12" r="8.200"/><path d="M8.400 12h7.200"/>'
 };
 export const icon=(name:string):string=>`<svg class="df2-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths[name]??paths.file}</svg>`;
