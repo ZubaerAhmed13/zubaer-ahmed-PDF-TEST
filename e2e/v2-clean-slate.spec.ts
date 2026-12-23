@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { readFile } from 'node:fs/promises';
+import {showOptions} from './helpers/phone';
 
 const prefix='/zubaer-ahmed-PDF-TEST/';
 async function pdf(name:string,width:number,pages=1) {
@@ -44,7 +45,7 @@ test('new phone workspace provides zoom, settings and valid Extract Pages output
   await page.locator('[data-file-input]').setInputFiles(await pdf('four-pages.pdf',300,4));
   await expect(page.locator('.df2-workflow')).toBeVisible();
   await expect(page.locator('[data-page-label]')).toContainText('Page 1 / 4');
-  await page.getByRole('button',{name:'Options'}).click();
+  await showOptions(page);
   await expect(page.locator('[data-options-pane]')).toHaveClass(/opened/);
   await page.locator('input[name="pages"]').fill('2-3');
   await page.locator('[data-run]').click();

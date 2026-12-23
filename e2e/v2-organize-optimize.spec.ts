@@ -45,10 +45,14 @@ test('smartphone page organizer works without gestures and has keyboard-accessib
   await page.goto(base+'#/tools/organize');
   await page.locator('[data-file-input]').setInputFiles(await pdf(2));
   await expect(page.locator('.df2-plan-row')).toHaveCount(2);
-  await page.getByRole('button',{name:'Move page 2 up'}).click();
+  await expect(page.getByRole('button',{name:'Earlier',exact:true})).toBeDisabled();
+  await page.getByRole('button',{name:'Select page 2, position 2'}).press('Enter');
+  await page.getByRole('button',{name:'Earlier',exact:true}).press('Enter');
   await expect(page.locator('.df2-plan-row').first()).toContainText('Page 2');
+  await page.getByRole('button',{name:'Rotate',exact:true}).press('Enter');
   const doc=await download(page);
   expect(doc.getPages().map(p=>p.getWidth())).toEqual([347,310]);
+  expect(doc.getPages().map(p=>p.getRotation().angle)).toEqual([90,0]);
 });
 
 test('external text drops and ended drags cannot reorder pages, but a genuine drag exports correctly', async ({ page }) => {

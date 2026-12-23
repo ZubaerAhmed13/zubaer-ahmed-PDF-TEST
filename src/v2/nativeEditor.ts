@@ -33,6 +33,8 @@ export class V2NativeEditor {
     if(this.draft.native.enabled&&!this.inspections.has(page))void this.inspect();else this.paintOverlay();
   }
   refresh():void{this.paint();}
+  get enabled():boolean{return this.draft.native.enabled;}
+  setEnabled(on:boolean):void{if(on===this.enabled)return;this.draft.native.enabled=on;this.paint();this.show(this.page);}
   private async inspect():Promise<void>{
     const generation=++this.generation,page=this.page;this.operation?.cancel();this.status='Inspecting existing content…';this.paint();
     try{

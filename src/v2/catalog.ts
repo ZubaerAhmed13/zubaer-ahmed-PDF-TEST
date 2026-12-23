@@ -22,26 +22,27 @@ const symbols: Record<string,string> = {
   metadata:'ⓘ','metadata-edit':'⌘',compare:'◫'
 };
 const preferred: Record<string,string> = {
-  merge:'Merge PDFs',split:'Split PDF', 'remove-pages':'Remove pages',
+  organize:'Organize pages','images-to-pdf':'Create PDF','pdf-to-images':'Export PDF',merge:'Combine files',split:'Split PDF', 'remove-pages':'Remove pages',
   'extract-pages':'Extract pages',rotate:'Rotate PDF',
   'page-numbers':'Page numbers',watermark:'Watermark',compress:'Compress PDF',
-  'images-to-pdf':'Images to PDF',forms:'PDF forms'
+  forms:'PDF forms'
 };
 /** The main button says what the person gets. */
 const actions:Record<string,string>={
-  merge:'Merge PDFs',split:'Split PDF',organize:'Save new page order','remove-pages':'Remove pages','extract-pages':'Extract pages',rotate:'Rotate pages',crop:'Crop PDF',
+  merge:'Combine files',split:'Split PDF',organize:'Save pages','remove-pages':'Remove pages','extract-pages':'Extract pages',rotate:'Rotate pages',crop:'Crop PDF',
   compress:'Compress PDF','edit-pdf':'Save edited PDF',annotate:'Add annotation','page-numbers':'Add page numbers',watermark:'Add watermark','metadata-edit':'Save properties',
-  'sign-visual':'Create signed copy',forms:'Save filled PDF','redact-secure':'Apply permanent redactions','images-to-pdf':'Create PDF','pdf-to-images':'Convert to images','extract-images':'Extract images',
+  'sign-visual':'Create signed copy',forms:'Save filled PDF','redact-secure':'Apply permanent redactions','images-to-pdf':'Create PDF','pdf-to-images':'Export PDF','extract-images':'Extract images',
   ocr:'Recognise text',compare:'Compare PDFs','text-search':'Find and extract text',preview:'Download original',metadata:'Show information',
   'protect-pdf':'Protect PDF','unlock-pdf':'Unlock PDF','repair-pdf':'Repair PDF',workflow:'Run workflow',batch:'Run batch'
 };
 const descriptions:Record<string,string>={
   compress:'Make a PDF smaller by compressing its photos and scans. Text and drawings stay sharp.',
   'edit-pdf':'Replace supported existing text and images, or add text, shapes, highlights and notes. Preview changes and download an edited copy.',
-  organize:'Arrange page thumbnails, duplicate or remove pages and undo changes before exporting a new PDF.',
+  organize:'Reorder, rotate, duplicate or delete pages, and undo changes before saving a new PDF.',
+  merge:'Combine several PDFs into one file, in the order you choose.',
   watermark:'Add text or a PNG or JPEG logo to PDF pages with size, position and opacity controls.',
-  'images-to-pdf':'Combine JPG or PNG images into a PDF with page size, orientation and margin controls.',
-  'pdf-to-images':'Convert all or selected PDF pages to PNG or JPEG images and download them in a ZIP archive.',
+  'images-to-pdf':'Turn photos, scans and JPG or PNG images into one PDF with page size, orientation and margin controls.',
+  'pdf-to-images':'Export all or selected pages as PNG or JPEG images, or export the text of the PDF.',
   'extract-images':'Extract supported embedded raster images, review them visually and download PNGs individually or in a ZIP.',
   forms:'Fill existing form fields, or add new text fields, checkboxes and dropdowns to a PDF. XFA forms are not supported.',
   preview:'Read PDF pages, select text, navigate with thumbnails or a page number, and download your unchanged original.',
@@ -50,13 +51,16 @@ const descriptions:Record<string,string>={
 export const groups = [
   {id:'all',label:'All tools'}, ...toolCategories.map(c=>({id:c.id,label:c.label}))
 ];
-export const v2Tools: V2Tool[] = tools.map(t=>({
+/** The five main jobs come first in the header, on the home page, in the catalogue and in search. */
+export const mainTools=['organize','images-to-pdf','edit-pdf','pdf-to-images','merge'];
+const rank=(id:string)=>{const at=mainTools.indexOf(id);return at<0?mainTools.length:at;};
+export const v2Tools: V2Tool[] = [...tools].sort((a,b)=>rank(a.id)-rank(b.id)).map(t=>({
   id:t.id, name:preferred[t.id] ?? t.name, category:t.category,
   description:descriptions[t.id]??t.description, icon:symbols[t.id]??t.icon, action:actions[t.id]??'Create file',
   multiple:t.multipleFiles, accepts:t.id==='images-to-pdf'?'.png,.jpg,.jpeg,image/png,image/jpeg':'.pdf,application/pdf',
   operation:nativeOperations[t.id]??null,
   readiness:nativeOperations[t.id] || ['ocr','workflow','batch','redact-secure','preview','pdf-to-images','extract-images','text-search','compare','protect-pdf','unlock-pdf','repair-pdf'].includes(t.id) ? 'active':'rebuilding',
-  featured:['merge','split','compress','edit-pdf','organize','rotate'].includes(t.id)
+  featured:mainTools.includes(t.id)
 }));
 if(serverProcessingAvailable())v2Tools.push({id:'office-to-pdf',name:'Office to PDF',category:'convert',description:'Convert DOCX, PowerPoint or Excel files in a temporary server worker. Sign-in and explicit upload consent required.',icon:'▤',action:'Convert to PDF',multiple:false,accepts:'.docx,.pptx,.xlsx',operation:null,readiness:'active',featured:false});
 export const activeTools=v2Tools.filter(t=>t.readiness==='active');

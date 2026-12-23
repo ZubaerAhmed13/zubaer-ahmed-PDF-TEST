@@ -35,6 +35,10 @@ export class V2PageEditor {
   private preserved=0;
   private font:Font|null=null;
   private native:V2NativeEditor|null=null;
+  private resize:{pointerId:number;corner:string;startX:number;startY:number;original:EditObject}|null=null;
+  private placing:{kind:Kind;data?:string}|null=null;
+  /** The phone toolbar mirrors the selection, history and placement state. */
+  onState:()=>void=()=>{};
   private constructor(private readonly paper:HTMLElement,private readonly canvas:HTMLCanvasElement,
     private readonly host:HTMLElement,private readonly draft:EditorDraft,private readonly mode:'edit'|'signature'){
     this.history=draft.history;this.plan=this.history.current;this.selected=draft.selected;
@@ -83,6 +87,41 @@ export class V2PageEditor {
   get nativeBusy():boolean{return this.native?.busy??false;}
   get hasPendingSource():boolean{return this.native?.hasPending??false;}
   placeSignature(data:string):void{if(!this.destroyed)this.add('signature',data);}
+  get selection():EditObject|undefined{const object=this.selectedObject();return object&&{...object};}
+  get canUndo():boolean{return this.history.canUndo;}
+  get canRedo():boolean{return this.history.canRedo;}
+  get changed():boolean{return this.history.canUndo||this.hasPendingSource;}
+  get placement():Kind|null{return this.placing?.kind??null;}
+  get sourceSelection():boolean{return this.native?.enabled??false;}
+  setSourceSelection(on:boolean):void{this.native?.setEnabled(on);this.onState();}
+  /** The next tap on the page puts the object there. */
+  beginPlacement(kind:Kind|null,data?:string):void{this.placing=kind?{kind,...(data?{data}:{})}:null;this.overlay.toggleAttribute('data-placing',kind!==null);if(kind)this.selected=null;this.paint();this.paintPanel();}
+  addNow(kind:Kind,data?:string):void{this.add(kind,data);}
+  deselect():void{if(this.selected===null)return;this.selected=null;this.paint();this.paintPanel();}
+  deleteSelected():void{this.remove();}
+  duplicateSelected():void{
+    const object=this.selectedObject();if(!object||this.plan.objects.length>=MAX_EDIT_OBJECTS)return;
+    this.duplicate();
+  }
+  undo():void{this.step(this.history.undo());}
+  redo():void{this.step(this.history.redo());}
+  private step(plan:EditPlan):void{this.plan=plan;this.selected=null;this.paint();this.paintPanel();this.native?.refresh();this.paper.dispatchEvent(new CustomEvent('df2-draft-change',{bubbles:true}));}
+  /** Live changes from a slider or keyboard are painted at once and stored as one undo step when final. */
+  update(changes:{text?:string;color?:string;size?:number},final:boolean):void{
+    const obj=this.selectedObject(),frame=this.frame();if(!obj||!frame)return;
+    if(changes.text!==undefined)obj.text=changes.text;
+    if(changes.color!==undefined)obj.color=changes.color;
+    if(changes.size!==undefined)obj.size=Math.max(7,Math.min(60,changes.size));
+    this.paint();
+    // Grow the text box so that larger or longer text still fits.
+    for(let step=0;obj.kind==='text'&&step<60&&this.overlay.querySelector(`[data-edit-id="${obj.id}"][data-text-overflow=true]`);step++){
+      const grown=constrain({...obj,width:step%3===0?obj.width+obj.size*2:obj.width,height:obj.height+obj.size*.6},frame,true);
+      if(grown.width===obj.width&&grown.height===obj.height)break;
+      Object.assign(obj,grown);this.paint();
+    }
+    this.paintProperties();
+    if(final)this.commit();
+  }
   private commitSource(source:NativeEditPlan,preview:ArrayBuffer):void{
     const candidate=this.history.current;candidate.source=source;
     // Accept the complete plan before changing the plan used by export.
@@ -99,13 +138,13 @@ export class V2PageEditor {
     this.native?.refresh();this.paper.dispatchEvent(new CustomEvent('df2-draft-change',{bubbles:true,detail:{preview}}));
   }
   private colorDefault(kind:Kind):string{ return kind==='highlight'?'#f2d55c':kind==='native-highlight'?'#ffd352':kind==='comment'?'#db8b38':'#5c50c8';}
-  private add(kind:Kind,data?:string):void{
+  private add(kind:Kind,data?:string,at?:{x:number;y:number}):void{
     const frame=this.frame();if(!frame)return;
     if(this.plan.objects.length>=MAX_EDIT_OBJECTS){this.status.textContent='Maximum 1,000 objects per document.';return;}
     const size=displaySize(frame);
     const width=Math.min(size.width*.46,kind==='comment'?28:220),height=kind==='text'?54:kind==='comment'?28:kind==='signature'?width*pngRatio(data):kind==='image'?120:76;
     const obj:EditObject={
-      id:uid(),page:this.page,kind,x:Math.round(size.width*.16),y:Math.round(size.height*.2),
+      id:uid(),page:this.page,kind,x:at?Math.round(at.x):Math.round(size.width*.16),y:at?Math.round(at.y-height/2):Math.round(size.height*.2),
       width:Math.min(width,size.width),height:Math.min(height,size.height),
       size:kind==='text'?18:14,color:this.colorDefault(kind),
       ...(kind==='text'?{text:'Your text'}:{}),
@@ -125,6 +164,16 @@ export class V2PageEditor {
     return {x:(event.clientX-box.left)/box.width*size.width,y:(event.clientY-box.top)/box.height*size.height};
   }
   private pointerDown=(event:PointerEvent):void=>{
+    if(event.button===0&&this.placing){
+      const point=this.relativePoint(event),{kind,data}=this.placing;event.preventDefault();
+      this.beginPlacement(null);if(point)this.add(kind,data,point);return;
+    }
+    const corner=event.target instanceof Element?event.target.closest<HTMLElement>('[data-resize]')?.dataset.resize:undefined;
+    if(corner&&event.button===0){
+      const object=this.selectedObject(),point=this.relativePoint(event);if(!object||!point)return;
+      this.resize={pointerId:event.pointerId,corner,startX:point.x,startY:point.y,original:{...object}};
+      this.overlay.setPointerCapture(event.pointerId);event.preventDefault();return;
+    }
     const target=event.target instanceof Element?event.target.closest<HTMLElement>('[data-edit-id]'):null;
     if(!target||event.button!==0)return;
     const obj=this.plan.objects.find(o=>o.id===target.dataset.editId);const p=this.relativePoint(event);
@@ -134,6 +183,15 @@ export class V2PageEditor {
     event.preventDefault();
   };
   private pointerMove=(event:PointerEvent):void=>{
+    const resize=this.resize;
+    if(resize&&resize.pointerId===event.pointerId){
+      const object=this.selectedObject(),point=this.relativePoint(event),frame=this.frame();if(!object||!point||!frame)return;
+      const {original,corner}=resize,west=corner.includes('w'),north=corner.includes('n'),keep=object.kind==='signature'||object.kind==='image';
+      const width=Math.max(12,original.width+(west?-1:1)*(point.x-resize.startX));let height=Math.max(10,original.height+(north?-1:1)*(point.y-resize.startY));
+      if(keep){const ratio=original.height/original.width;height=width*ratio;}
+      Object.assign(object,constrain({...original,width,height,x:west?original.x+original.width-width:original.x,y:north?original.y+original.height-height:original.y},frame,true));
+      this.paint();this.paintProperties();return;
+    }
     const drag=this.drag;if(!drag||drag.pointerId!==event.pointerId)return;
     const obj=this.plan.objects.find(o=>o.id===drag.id),p=this.relativePoint(event),frame=this.frame();
     if(!obj||!p||!frame)return;
@@ -144,12 +202,14 @@ export class V2PageEditor {
     Object.assign(obj,rect);this.paint();this.paintProperties();
   };
   private pointerUp=(event:PointerEvent):void=>{
+    if(this.resize?.pointerId===event.pointerId){this.resize=null;if(this.overlay.hasPointerCapture(event.pointerId))this.overlay.releasePointerCapture(event.pointerId);this.commit();return;}
     if(!this.drag||this.drag.pointerId!==event.pointerId)return;
     const moved=this.drag.moved;this.drag=null;
     if(this.overlay.hasPointerCapture(event.pointerId))this.overlay.releasePointerCapture(event.pointerId);
     if(moved)this.commit();
   };
   private pointerCancel=(event:PointerEvent):void=>{
+    if(this.resize?.pointerId===event.pointerId){const object=this.selectedObject();if(object)Object.assign(object,this.resize.original);this.resize=null;this.paint();return;}
     const drag=this.drag;if(!drag||drag.pointerId!==event.pointerId)return;
     const obj=this.plan.objects.find(o=>o.id===drag.id);
     if(obj)Object.assign(obj,drag.original);
@@ -215,6 +275,13 @@ export class V2PageEditor {
       else if(obj.kind==='comment')el.textContent='▣';
       this.overlay.append(el);
     }
+    const chosen=this.selectedObject();
+    if(chosen&&chosen.page===this.page&&chosen.kind!=='comment'){
+      const handles=document.createElement('span');handles.className='df2-edit-handles';handles.setAttribute('aria-hidden','true');
+      Object.assign(handles.style,{left:(chosen.x/size.width*100)+'%',top:(chosen.y/size.height*100)+'%',width:(chosen.width/size.width*100)+'%',height:(chosen.height/size.height*100)+'%'});
+      for(const corner of ['nw','ne','sw','se']){const handle=document.createElement('i');handle.dataset.resize=corner;handles.append(handle);}
+      this.overlay.append(handles);
+    }
   }
   private paintPanel():void{
     if(this.destroyed)return;
@@ -233,6 +300,7 @@ export class V2PageEditor {
     this.fileInput=this.panel.querySelector<HTMLInputElement>('[data-editor-image]');
     this.paintProperties();
     if(this.overlay.querySelector('[data-text-overflow=true]'))this.status.textContent='Text exceeds its box or uses unsupported characters. Enlarge the box, reduce its size or change the text before exporting.';
+    this.onState();
   }
   private paintProperties():void{
     const host=this.panel.querySelector<HTMLElement>('[data-editor-properties]');if(!host)return;
@@ -254,8 +322,8 @@ export class V2PageEditor {
     if(!node)return;
     const kind=node.dataset.editorAdd as Kind|undefined;
     if(kind){this.add(kind);return;}
-    if(node.hasAttribute('data-editor-undo')){this.plan=this.history.undo();this.selected=null;this.paint();this.paintPanel();this.native?.refresh();this.paper.dispatchEvent(new CustomEvent('df2-draft-change',{bubbles:true}));return;}
-    if(node.hasAttribute('data-editor-redo')){this.plan=this.history.redo();this.selected=null;this.paint();this.paintPanel();this.native?.refresh();this.paper.dispatchEvent(new CustomEvent('df2-draft-change',{bubbles:true}));return;}
+    if(node.hasAttribute('data-editor-undo')){this.undo();return;}
+    if(node.hasAttribute('data-editor-redo')){this.redo();return;}
     if(node.hasAttribute('data-editor-remove')){this.remove();return;}
     if(node.hasAttribute('data-editor-duplicate')){this.duplicate();return;}
     if(node.dataset.editorSelect){this.selected=node.dataset.editorSelect;this.paint();this.paintPanel();return;}

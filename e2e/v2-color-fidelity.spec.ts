@@ -14,7 +14,7 @@ async function colorFixture(): Promise<Buffer> {
 async function exportImage(page: Page, format: 'png' | 'jpeg', fixture: Buffer): Promise<Buffer> {
   await page.goto('/zubaer-ahmed-PDF-TEST/#/tools/pdf-to-images');
   await page.locator('[data-file-input]').setInputFiles({ name: 'srgb-patches.pdf', mimeType: 'application/pdf', buffer: fixture });
-  await page.getByLabel('Image format').selectOption(format);
+  await page.getByRole('combobox',{name:'Format',exact:true}).selectOption(format);
   await page.getByLabel('Image resolution').selectOption('1');
   await page.locator('[data-run]').click();
   await expect(page.locator('.df2-result')).toBeVisible();

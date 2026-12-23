@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { readFile } from 'node:fs/promises';
+import {showOptions} from './helpers/phone';
 
 async function upload(page: Page, tool: string) {
   const pdf = await PDFDocument.create();
@@ -42,7 +43,7 @@ test('reviews each rotated page from the downloadable result and releases the ca
 test('phone preview switches between split PDFs and follows a renamed output', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await upload(page, 'split');
-  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  await showOptions(page);
   await page.getByRole('combobox', { name: 'Split method' }).selectOption('individual');
   await page.getByRole('combobox', { name: 'Output format' }).selectOption('pdfs');
   await page.locator('[data-run]').click();

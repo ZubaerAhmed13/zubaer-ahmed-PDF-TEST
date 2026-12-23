@@ -53,7 +53,7 @@ test('manual account sync restores only favourites and recent tools without PDF 
   });
 
   await page.goto(home);
-  const favorite = page.getByRole('button', { name: 'Favorite Merge PDFs' });
+  const favorite = page.getByRole('button', { name: 'Favorite Combine files' });
   await favorite.focus();
   await favorite.press('Space');
   await expect(favorite).toHaveAttribute('aria-pressed', 'true');
@@ -92,7 +92,7 @@ test('manual account sync restores only favourites and recent tools without PDF 
   await expect(dialog.getByText('Cloud favorites and recent tools restored on this device.')).toBeVisible();
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(favorite).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('navigation', { name: 'Favorites' }).getByRole('link', { name: 'Merge PDFs' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Favorites' }).getByRole('link', { name: 'Combine files' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Recent tools' }).getByRole('link')).toHaveText(['Rotate PDF']);
 
   await openSync.click();
@@ -110,6 +110,7 @@ test('manual account sync restores only favourites and recent tools without PDF 
 test('cloud preferences remain discoverable on mobile without requiring sign-in', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 820 });
   await page.goto(home);
+  await page.getByRole('link', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: 'Cloud sync' }).click();
   const dialog = page.getByRole('dialog', { name: 'Cloud preferences' });
   await expect(dialog.getByText(/Keep working locally without signing in/)).toBeVisible();
@@ -118,6 +119,7 @@ test('cloud preferences remain discoverable on mobile without requiring sign-in'
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Cloud sync' })).toBeFocused();
+  await page.getByRole('link', { name: 'Tools', exact: true }).click();
   await page.locator('[data-card-tool="rotate"]').click();
   await expect(page.getByRole('heading', { name: 'Rotate PDF' })).toBeVisible();
 });

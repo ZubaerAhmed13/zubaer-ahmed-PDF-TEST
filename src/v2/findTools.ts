@@ -21,7 +21,7 @@ const everyday:Record<string,string>={
   'repair-pdf':'repair fix broken damaged corrupt open reparieren',
   'protect-pdf':'protect password lock encrypt secure schützen passwort verschlüsseln',
   'unlock-pdf':'unlock remove password decrypt open entsperren passwort',
-  'images-to-pdf':'photo photos picture pictures image images jpg jpeg png camera scan receipt convert bilder foto',
+  'images-to-pdf':'create make new erstellen photo photos picture pictures image images jpg jpeg png camera scan receipt convert bilder foto',
   'pdf-to-images':'convert picture pictures image images jpg jpeg png export bilder',
   'extract-images':'pull save photos pictures images bilder extrahieren',
   ocr:'scan scanned scanner recognise recognize read searchable copy text texterkennung',
@@ -34,8 +34,11 @@ const everyday:Record<string,string>={
   batch:'many multiple several files bulk mehrere',
   'office-to-pdf':'word docx excel xlsx powerpoint pptx office convert'
 };
-const ignored=new Set('a an and can do document file files for from how i in into is it make me my of on or pdf pdfs please the this to want with you ein eine der die das und für mein meine'.split(' '));
 const words=(text:string)=>text.toLowerCase().match(/[\p{L}\p{N}]+/gu)??[];
+/** Names used before December 2026 still find the same tools. */
+const formerNames:Record<string,string>={merge:'merge pdf','images-to-pdf':'images to pdf','pdf-to-images':'pdf to images'};
+const nameWords=(tool:V2Tool)=>words(tool.name+' '+(formerNames[tool.id]??''));
+const ignored=new Set('a an and can do document file files for from how i in into is it make me my of on or pdf pdfs please the this to want with you ein eine der die das und für mein meine'.split(' '));
 const keywords=new Map(tools.map(tool=>[tool.id,words(tool.keywords.join(' '))]));
 
 const wantsOffice=(query:string)=>words(query).some(word=>/^(word|docx?|excel|xlsx?|powerpoint|pptx?|office)$/.test(word));
@@ -44,15 +47,15 @@ const wantsOffice=(query:string)=>words(query).some(word=>/^(word|docx?|excel|xl
 export function findTools(list:readonly V2Tool[],query:string):V2Tool[]{
   if(wantsOffice(query)&&!list.some(tool=>tool.id==='office-to-pdf'))return [];
   const typed=words(query),terms=typed.filter(word=>!ignored.has(word));
-  if(!terms.length)return typed.length&&!typed.some(word=>word.startsWith('pdf'))?list.filter(tool=>typed.every(word=>words(tool.name).some(item=>item.startsWith(word)))):[...list];
+  if(!terms.length)return typed.length&&!typed.some(word=>word.startsWith('pdf'))?list.filter(tool=>typed.every(word=>nameWords(tool).some(item=>item.startsWith(word)))):[...list];
   const scored=list.map((tool,index)=>{
-    const name=words(tool.name),common=[...words(everyday[tool.id]??''),...(keywords.get(tool.id)??[]),tool.category],text=words(tool.description);
+    const name=nameWords(tool),common=[...words(everyday[tool.id]??''),...(keywords.get(tool.id)??[]),tool.category],text=words(tool.description);
     const points=terms.map(term=>{const starts=(item:string)=>item.startsWith(term);return name.some(starts)?6:common.includes(term)?4:common.some(starts)?3:text.some(starts)?1:0;});
     return {tool,index,hits:points.filter(Boolean).length,score:points.reduce<number>((sum,value)=>sum+value,0)};
   }).filter(item=>item.hits>0);
   const best=Math.max(0,...scored.map(item=>item.hits));
   // A tool named after every typed word is what the person means; keyword matches are only a fallback.
-  const named=scored.filter(item=>terms.every(term=>words(item.tool.name).some(word=>word.startsWith(term))));
+  const named=scored.filter(item=>terms.every(term=>nameWords(item.tool).some(word=>word.startsWith(term))));
   return (named.length?named:scored.filter(item=>item.hits===best)).sort((a,b)=>b.score-a.score||a.index-b.index).map(item=>item.tool);
 }
 export function noToolMessage(query:string):string{

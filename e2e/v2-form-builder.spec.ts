@@ -2,6 +2,7 @@ import {expect,test,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {PDFDocument,degrees} from 'pdf-lib';
 import {readFile} from 'node:fs/promises';
+import {showOptions} from './helpers/phone';
 const base='/zubaer-ahmed-PDF-TEST/';
 type Setup=(doc:PDFDocument)=>void;
 const twoPages:Setup=doc=>{doc.addPage([600,800]).drawText('Page one',{x:40,y:740,size:16});doc.addPage([500,700]).drawText('Page two',{x:40,y:640,size:16});};
@@ -87,7 +88,7 @@ test('empty, duplicate and already used names stop with a clear message',async({
   expect((await exported(page)).getForm().getFields().map(field=>field.getName())).toEqual(['Taken','Same']);
 });
 test('the builder is accessible and fits a phone screen',async({page})=>{
-  await page.setViewportSize({width:390,height:844});await open(page);await page.locator('[data-mobile-options]').click();await create(page);await add(page,'Dropdown');
+  await page.setViewportSize({width:390,height:844});await open(page);await showOptions(page);await create(page);await add(page,'Dropdown');
   const audit=async()=>(await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa','best-practice']).analyze()).violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));
   expect(await audit()).toEqual([]);await page.locator('[data-close-options]').click();await expect(page.locator('.df2-builder-box')).toBeVisible();expect(await audit()).toEqual([]);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);

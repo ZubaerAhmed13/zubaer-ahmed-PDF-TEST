@@ -4,6 +4,7 @@ import {resolve,sep} from 'node:path';
 import {PDFDocument} from 'pdf-lib';
 import {readFile} from 'node:fs/promises';
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
+import {showOptions} from './helpers/phone';
 const base='/zubaer-ahmed-PDF-TEST/';
 interface LocalOrigin {
   url: string;
@@ -69,8 +70,8 @@ async function output(page:Page,name:string){const pending=page.waitForEvent('do
 test('prepared v2 core survives offline reload and exports real rotated bytes',async({page,offlineOrigin})=>{
   test.setTimeout(120000);await page.setViewportSize({width:390,height:844});await ready(page,offlineOrigin.url);await closePanel(page);
   await disconnect(page,offlineOrigin);
-  await page.locator('[data-card-tool=rotate]').click();const pdf=await PDFDocument.create();pdf.addPage([401,580]);await page.locator('[data-file-input]').setInputFiles({name:'offline.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});
-  await page.getByRole('button',{name:'Options',exact:true}).click();await page.getByRole('combobox',{name:'Rotation',exact:true}).selectOption('180');await page.locator('[data-run]').click();await expect(page.locator('.df2-result')).toBeVisible();const actual=await PDFDocument.load(await output(page,'rotated.pdf'));expect(actual.getPage(0).getRotation().angle).toBe(180);expect(actual.getPage(0).getWidth()).toBe(401);
+  await page.getByRole('link',{name:'Tools',exact:true}).click();await page.locator('[data-card-tool=rotate]').click();const pdf=await PDFDocument.create();pdf.addPage([401,580]);await page.locator('[data-file-input]').setInputFiles({name:'offline.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});
+  await showOptions(page);await page.getByRole('combobox',{name:'Rotation',exact:true}).selectOption('180');await page.locator('[data-run]').click();await expect(page.locator('.df2-result')).toBeVisible();const actual=await PDFDocument.load(await output(page,'rotated.pdf'));expect(actual.getPage(0).getRotation().angle).toBe(180);expect(actual.getPage(0).getWidth()).toBe(401);
 });
 test('prepared English OCR recognises a scan offline and missing assets fail visibly',async({page,offlineOrigin})=>{
   test.setTimeout(180000);await ready(page,offlineOrigin.url);await page.getByRole('button',{name:'Prepare English OCR',exact:true}).click();await expect(page.locator('[data-offline-state=eng]')).toContainText('Ready in this browser',{timeout:90000});await closePanel(page);

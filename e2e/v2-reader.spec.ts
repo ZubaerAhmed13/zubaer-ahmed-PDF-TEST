@@ -9,7 +9,7 @@ async function open(page:Page){
   await page.locator('[data-file-input]').setInputFiles({name:'reader.pdf',mimeType:'application/pdf',buffer:source});await expect(page.locator('[data-reader-layer]')).toContainText('Reader page 1');return source;
 }
 test('reader exposes actual selectable PDF text and keeps it aligned when phone zoom changes',async({page})=>{
-  await page.setViewportSize({width:390,height:844});await open(page);
+  await page.setViewportSize({width:390,height:844});await page.addInitScript(()=>localStorage.setItem('docflow.phone-view','single'));await open(page);
   const select=()=>page.locator('[data-reader-layer] span').filter({hasText:'Reader page 1'}).first();
   const before=(await select().boundingBox())!.width;
   const box=(await select().boundingBox())!;await page.mouse.move(box.x+1,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width-1,box.y+box.height/2,{steps:12});await page.mouse.up();

@@ -85,3 +85,14 @@ Still open before publication: physical iPhone and Android checks, a manual keyb
 - **Edit PDF:** changing existing text or images is the first action in the panel.
 - **Readability:** interface text is at least 12 px. Twenty-four light greys now pass 4.5:1 contrast.
 - **Buttons:** every main button names its result ("Merge PDFs", "Save edited PDF") instead of "Run …".
+
+## 23 December 2026 — five main tools first, and an app layout on phones
+
+- **Main tools:** Organize pages, Create PDF, Edit PDF, Export PDF and Combine files come first in the header, on the home page, in the catalogue and in search. They were called Images to PDF, PDF to images and Merge PDFs before; tool links are unchanged and the old names still find them.
+- **Organize pages:** pages can be rotated as well as moved, duplicated and deleted. The rotation is written into the exported PDF.
+- **Export PDF:** adds separate images (up to 30 pages) next to the ZIP, and the text of the document as TXT and Markdown. Word, Excel and PowerPoint export is still not available.
+- **Phone layout** (740 px and narrower, or a touch screen up to 520 px high): bottom tabs for Home, Create, Tools and More; a Recent list kept in memory only; a full-screen reader with continuous or single-page view and pinch zoom; tool bars at the bottom; sheets for settings and actions; Save in the top bar for editing, signing, organizing and forms.
+- **Phone editing:** tap to place an item, drag its corners to resize, and change text, size and colour in one panel. Tapping existing text opens a small change sheet. Pages and files are reordered by finger, with menu or tool-bar actions as the alternative.
+- **Leaving a document:** a document that was only read closes without a warning on phones. Unsaved edits still ask first. Protect PDF and Permanent redaction remove the source from Recent.
+- **Design basis:** the structure follows how Adobe documents its mobile app (tabs, document bar, tool bar, sheets). DocFlow keeps its own name, logo, icons and colours.
+- **Not checked:** physical iPhone and Android devices, including the on-screen keyboard, camera and share sheet.

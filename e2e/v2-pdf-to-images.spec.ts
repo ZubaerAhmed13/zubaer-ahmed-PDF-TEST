@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
+import {showOptions} from './helpers/phone';
 
 const url='/zubaer-ahmed-PDF-TEST/#/tools/pdf-to-images';
 async function sample(count=2){
@@ -71,9 +72,10 @@ test('phone PDF-to-JPEG workflow exports two real JPEG pages',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto(url);
   await page.locator('[data-file-input]').setInputFiles(await sample());
-  await page.getByRole('button',{name:'Options'}).click();
+  await showOptions(page);
   await page.locator('select[name=format]').selectOption('jpeg');
   await page.locator('select[name=scale]').selectOption('1');
+  await expect(page.locator('select[name=imageOutput]')).toHaveValue('files');await page.locator('select[name=imageOutput]').selectOption('zip');
   const files=await exportFiles(page);
   expect(files.map(f=>f.name)).toEqual(['page-001.jpg','page-002.jpg']);
   for(const entry of files){

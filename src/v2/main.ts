@@ -1,4 +1,5 @@
 import './styles.css';
+import './phone.css';
 import { mountV2 } from './app';
 
 import {finishEmailConfirmation} from '../app/cloudSync';

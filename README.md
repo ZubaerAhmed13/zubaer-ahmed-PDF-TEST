@@ -22,7 +22,7 @@ Earlier releases: [A1.1 native highlights](docs/A1_1_RELEASE.md), [R7 product fi
 ## Tools
 - View, merge, split, remove/extract/organise/rotate and crop pages.
 - Numbering, text/image watermarks, baked-in annotations, drawn/typed visual signatures.
-- Images to PDF, PDF to images and decoded embedded-image extraction.
+- Create PDF from photos and images, Export PDF as images or text, and decoded embedded-image extraction.
 - Supported visual AcroForm editing and flattening.
 - Selectable-text search/export, English/German OCR, text/pixel PDF comparison.
 - Document properties, local AES-256 protection/unlocking, selective JPEG optimisation.

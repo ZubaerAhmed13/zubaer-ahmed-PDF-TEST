@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
+import {showOptions} from './helpers/phone';
 const base='/zubaer-ahmed-PDF-TEST/';
 test('new image-to-PDF workflow previews source images and exports real PDF pages',async({page})=>{
   await page.setViewportSize({width:390,height:844});
@@ -14,18 +15,21 @@ test('new image-to-PDF workflow previews source images and exports real PDF page
     {name:'English sample.png',mimeType:'image/png',buffer:first},
     {name:'German sample.png',mimeType:'image/png',buffer:second}
   ]);
-  await expect(page.locator('.df2-image-thumb')).toHaveCount(2);
+  await expect(page.locator('.ph-row-image')).toHaveCount(2);
   await expect(page.locator('[data-render-status]')).toContainText('Image 1 of 2');
   const canvas=page.locator('[data-page-canvas]');
   await expect.poll(async()=>canvas.evaluate(el=>(el as HTMLCanvasElement).width)).toBeGreaterThan(100);
-  await page.getByRole('button',{name:/Preview image 2/}).click();
+  await page.getByRole('button',{name:/Actions for German sample.png/}).click();
+  await page.getByRole('button',{name:'Preview',exact:true}).click();
   await expect(page.locator('[data-render-status]')).toContainText('Image 2 of 2');
-  await page.getByRole('button',{name:'Options',exact:true}).click();
+  await expect(canvas).toBeVisible();await page.getByRole('button',{name:'Back',exact:true}).click();
+  await showOptions(page);
   await page.locator('select[name=pageSize]').selectOption('letter');
   await page.locator('select[name=orientation]').selectOption('portrait');
   await page.locator('input[name=margin]').fill('50');
   await page.getByRole('button',{name:'Close options'}).click();
-  await page.getByRole('button',{name:'Move German sample.png up'}).click();
+  await page.getByRole('button',{name:/Actions for German sample.png/}).click();
+  await page.getByRole('button',{name:'Move up',exact:true}).click();
   await expect(page.locator('.df2-file').first()).toContainText('German sample.png');
   await expect(page.locator('select[name=pageSize]')).toHaveValue('letter');
   await expect(page.locator('select[name=orientation]')).toHaveValue('portrait');
@@ -128,7 +132,7 @@ test('changing photo settings during phone preview discards the stale correction
   await page.locator('[data-file-input]').setInputFiles({
     name: 'scan.png', mimeType: 'image/png', buffer: await readFile('tests/fixtures/ocr-corpus/eng-sans.png')
   });
-  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  await showOptions(page);
   await page.getByText('Scan & photo correction', { exact: true }).click();
   const rotation = page.getByLabel('Rotate clockwise');
   await rotation.selectOption('90');
