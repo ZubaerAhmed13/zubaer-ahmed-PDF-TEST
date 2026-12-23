@@ -1,13 +1,13 @@
 /** Works out lines, paragraphs, columns and tables from positioned text. It uses no browser features, so it can be tested alone. */
-export interface Piece { text: string; /** Source object, kept through the analysis for editing. */ id?: string; rtl?: boolean; x: number; y: number; width: number; height: number; size: number; font: string; bold: boolean; italic: boolean; color: string; link?: string; space?: boolean; /** Colour behind light text, which would be invisible on white paper. */ back?: string }
+export interface Piece { text: string; /** Source object, kept through the analysis for editing. */ id?: string; rtl?: boolean; x: number; y: number; width: number; height: number; /** Baseline, when it is known exactly. */ base?: number; size: number; font: string; bold: boolean; italic: boolean; color: string; link?: string; space?: boolean; underline?: boolean; /** Colour behind light text, which would be invisible on white paper. */ back?: string }
 export interface Box { x: number; y: number; width: number; height: number }
 export interface Segment extends Box { pieces: Piece[]; size: number; baseline: number }
 export interface Row extends Box { segments: Segment[]; baseline: number }
 export type Align = 'left' | 'center' | 'right' | 'justify';
 export interface Zone { x: number; width: number; top: number; set: number; column: number }
-export interface Paragraph extends Box { zone?: number; kind: 'paragraph'; lines: Segment[]; align: Align; indent: number; first: number; list?: 'bullet' | 'number'; heading?: 1 | 2 | 3; size: number }
-export interface Cell { lines: Segment[]; align: Align; /** Number of columns that the cell covers. */ span?: number }
-export interface Table extends Box { zone?: number; kind: 'table'; columns: { x: number; width: number }[]; rows: Cell[][]; ruled: boolean; heights: number[] }
+export interface Paragraph extends Box { zone?: number; kind: 'paragraph'; lines: Segment[]; align: Align; indent: number; first: number; list?: 'bullet' | 'number'; heading?: 1 | 2 | 3; size: number; /** Drawn lines directly above or below. */ edges?: { side: 'top' | 'bottom'; color: string; width: number; space: number }[] }
+export interface Cell { lines: Segment[]; align: Align; /** Number of columns that the cell covers. */ span?: number; /** Number of rows that the cell covers. */ down?: number; /** Another cell covers this place. */ covered?: boolean; fill?: string }
+export interface Table extends Box { zone?: number; kind: 'table'; columns: { x: number; width: number }[]; rows: Cell[][]; ruled: boolean; heights: number[]; border?: { color: string; width: number } }
 export interface Picture extends Box { zone?: number; kind: 'picture'; index: number }
 export type Block = Paragraph | Table | Picture;
 export interface PageLayout { blocks: Block[]; /** Areas of the page in reading order. Areas of one set stand side by side as columns. */ zones: Zone[]; left: number; right: number; top: number; bottom: number }
@@ -22,7 +22,11 @@ export function union(boxes: readonly Box[]): Box {
   const x = Math.min(...boxes.map(box => box.x)), y = Math.min(...boxes.map(box => box.y));
   return { x, y, width: Math.max(...boxes.map(right)) - x, height: Math.max(...boxes.map(bottom)) - y };
 }
-const base = (piece: Piece): number => piece.y + piece.height * .8;
+const base = (piece: Piece): number => piece.base ?? piece.y + piece.height * .8;
+function segmentOf(pieces: Piece[]): Segment {
+  const size = median(pieces.flatMap(piece => Array(Math.max(1, Math.min(200, piece.text.length))).fill(piece.size) as number[]), 10);
+  return { ...union(pieces), pieces, size, baseline: Math.max(...pieces.filter(piece => piece.size >= size * .8).map(base), base(pieces[0]!)) };
+}
 /** Pieces on one baseline become a row; wide gaps in a row separate its cells or columns. */
 export function rowsOf(pieces: readonly Piece[]): Row[] {
   const lines: Piece[][] = [];
@@ -31,7 +35,9 @@ export function rowsOf(pieces: readonly Piece[]): Row[] {
     for (let i = lines.length - 1; i >= Math.max(0, lines.length - 6) && !line; i--) {
       const last = lines[i]!, reference = last.reduce((a, b) => (a.size >= b.size ? a : b));
       // Raised and lowered figures belong to the line that they sit in.
-      const reach = Math.abs(piece.size - reference.size) < Math.max(piece.size, reference.size) * .25 ? .35 : .55;
+      const level = Math.abs(piece.size - reference.size) < Math.max(piece.size, reference.size) * .25, reach = level || !last.some(other => piece.x - right(other) < reference.size && other.x - right(piece) < reference.size) ? .35 : .55;
+      // Small lines above each other beside a large line are not part of it.
+      if (!level && last.some(other => Math.abs(base(other) - base(piece)) > piece.size * .6 && other.x < right(piece) && right(other) > piece.x)) continue;
       if (Math.abs(base(piece) - base(reference)) < Math.max(piece.size, reference.size) * reach) line = last;
     }
     if (line) line.push(piece); else lines.push([piece]);
@@ -44,8 +50,7 @@ export function rowsOf(pieces: readonly Piece[]): Row[] {
       if (!current.length) return;
       // Right-to-left lines are read from the right, so gaps belong to the other neighbour.
       if (current.filter(piece => piece.rtl).length > current.length / 2) { const spaces = current.map(piece => piece.space === true); current = current.map((piece, i) => ({ ...piece, space: spaces[i + 1] ?? false })).reverse(); }
-      const box = union(current), size = median(current.flatMap(piece => Array(Math.max(1, Math.min(200, piece.text.length))).fill(piece.size) as number[]), 10);
-      segments.push({ ...box, pieces: current, size, baseline: Math.max(...current.filter(piece => piece.size >= size * .8).map(base), base(current[0]!)) });
+      segments.push(segmentOf(current));
       current = [];
     };
     for (const piece of line) {
@@ -63,6 +68,25 @@ export function rowsOf(pieces: readonly Piece[]): Row[] {
     const box = union(segments);
     return { ...box, segments, baseline: Math.max(...segments.map(segment => segment.baseline)) };
   }).sort((a, b) => a.baseline - b.baseline);
+}
+/** Justified lines can have very wide spaces. Such a gap is no column edge when the line above or below runs across it. */
+function mendRows(rows: Row[]): Row[] {
+  return rows.map((row, r) => {
+    const segments: Segment[] = [];
+    for (const segment of row.segments) {
+      const last = segments[segments.length - 1], gap = last ? segment.x - right(last) : 0;
+      const crossed = !!last && Math.abs(last.size - segment.size) < .6 && gap < segment.size * 3.6 && [-1, 1].some(step => {
+        for (let i = r + step, seen = 0; i >= 0 && i < rows.length && seen < 4; i += step, seen++) {
+          if (Math.abs(rows[i]!.baseline - row.baseline) > segment.size * 1.9) return false;
+          const other = rows[i]!.segments.find(item => item.x < right(last) - segment.size && right(item) > segment.x + segment.size);
+          if (other) return Math.abs(other.size - segment.size) < .6 && other.pieces.length + textOf(other).length > 12 && other.x > last.x - segment.size * 2.5 && Math.abs(right(other) - Math.max(...row.segments.filter(item => item.x < right(other)).map(right))) < segment.size * 1.2;
+        }
+        return false;
+      });
+      if (crossed) segments[segments.length - 1] = segmentOf([...last.pieces, { ...segment.pieces[0]!, space: true }, ...segment.pieces.slice(1)]); else segments.push(segment);
+    }
+    return segments.length === row.segments.length ? row : { ...row, segments };
+  });
 }
 /** Text that crosses a possible column gap, such as a headline or footer, divides the page into bands. */
 function bandsOf(segments: readonly Segment[], crossing: readonly Segment[]): Segment[][] {
@@ -106,7 +130,7 @@ export function areasOf(segments: readonly Segment[], depth = 0, sets = { next: 
   const columns = (list: Area[], from: number): Area[] => { const inner = new Set(list.map(area => area.set)); return list.map(area => ({ ...area, set, column: inner.size === 1 && !inner.has(0) ? from + area.column : from })); };
   const before = columns(left, 0); return [...before, ...columns(later, Math.max(...before.map(area => area.column)) + 1)];
 }
-function alignOf(lines: readonly Box[], area: Box, size: number): Align {
+export function alignOf(lines: readonly Box[], area: Box, size: number): Align {
   const tolerance = Math.max(2, size * .35), spread = (values: number[]): number => Math.max(...values) - Math.min(...values);
   const lefts = lines.map(line => line.x), rights = lines.map(right), centers = lines.map(line => line.x + line.width / 2);
   if (lines.length > 1) {
@@ -153,7 +177,7 @@ export function paragraphsOf(lines: readonly Segment[], area: Box, body: number)
   });
 }
 /** Joins drawn line pieces and returns the positions of a ruled grid that contains text. */
-function ruledTables(rules: Rules, segments: readonly Segment[]): Table[] {
+function ruledTables(rules: Rules, segments: readonly Segment[], used = new Set<Segment>()): Table[] {
   const tables: Table[] = [], vertical = [...rules.vertical], horizontal = [...rules.horizontal];
   const touches = (a: Box, b: Box): boolean => a.x - 3 <= right(b) && b.x - 3 <= right(a) && a.y - 3 <= bottom(b) && b.y - 3 <= bottom(a);
   const all = [...vertical, ...horizontal], seen = new Set<Box>();
@@ -166,18 +190,37 @@ function ruledTables(rules: Rules, segments: readonly Segment[]): Table[] {
     const xs = merge(group.filter(rule => vertical.includes(rule)).map(rule => rule.x + rule.width / 2)), ys = merge(group.filter(rule => horizontal.includes(rule)).map(rule => rule.y + rule.height / 2));
     if (xs.length < 2 || ys.length < 2 || xs.length * ys.length < 6 || xs.length > 60 || ys.length > 400) continue;
     const area = { x: xs[0]!, y: ys[0]!, width: xs[xs.length - 1]! - xs[0]!, height: ys[ys.length - 1]! - ys[0]! };
-    const rows: Cell[][] = ys.slice(1).map(() => xs.slice(1).map(() => ({ lines: [], align: 'left' as Align })));
-    let filled = 0;
+    const rows: Cell[][] = ys.slice(1).map(() => xs.slice(1).map((): Cell => ({ lines: [], align: 'left' }))), lines = { vertical: group.filter(rule => vertical.includes(rule)), horizontal: group.filter(rule => horizontal.includes(rule)) };
+    // Where no line is drawn between two places of the grid, they are one cell.
+    const drawn = (list: readonly Box[], at: number, from: number, to: number, upright: boolean): boolean => list.reduce((sum, rule) => { const place = upright ? rule.x + rule.width / 2 : rule.y + rule.height / 2; return Math.abs(place - at) > 3.5 ? sum : sum + Math.max(0, Math.min(to, upright ? bottom(rule) : right(rule)) - Math.max(from, upright ? rule.y : rule.x)); }, 0) > (to - from) * .5;
+    const apart = ys.slice(1).map((y, r) => xs.slice(1, -1).map(x => drawn(lines.vertical, x, ys[r]!, y, true)));
+    rows.forEach((row, r) => { for (let c = 0; c < row.length;) { let span = 1; while (c + span < row.length && !apart[r]![c + span - 1]) row[c + span++]!.covered = true; if (span > 1) row[c]!.span = span; c += span; } });
+    rows.forEach((row, r) => row.forEach((cell, c) => {
+      if (cell.covered) return; const span = cell.span ?? 1; let down = 1;
+      while (r + down < rows.length) { const below = rows[r + down]![c]!; if (below.covered || (below.span ?? 1) !== span || drawn(lines.horizontal, ys[r + down]!, xs[c]!, xs[c + span]!, false)) break; below.covered = true; down++; }
+      if (down > 1) cell.down = down;
+    }));
+    const owner = (x: number, y: number): Cell | undefined => {
+      if (x < area.x - 2 || x > right(area) + 2 || y < area.y - 2 || y > bottom(area) + 2) return;
+      let c = Math.min(xs.length - 2, Math.max(0, lastIndex(xs, at => at <= x))), r = Math.min(ys.length - 2, Math.max(0, lastIndex(ys, at => at <= y))), guard = 0;
+      while (rows[r]![c]!.covered && guard++ < 500) { const left = lastIndex(rows[r]!.slice(0, c), cell => !!cell.span); if (left >= 0 && left + rows[r]![left]!.span! > c) c = left; else r--; if (r < 0) return; }
+      return rows[r]![c];
+    };
+    const share: [Cell, Segment[]][] = []; const taken: Segment[] = [];
     for (const segment of segments) {
-      const cx = segment.x + Math.min(segment.width / 2, 12), cy = segment.y + segment.height / 2;
-      if (cx < area.x - 2 || cx > right(area) + 2 || cy < area.y - 2 || cy > bottom(area) + 2) continue;
-      const column = Math.max(0, lastIndex(xs, x => x <= cx + 1)), row = Math.max(0, lastIndex(ys, y => y <= cy));
-      const cell = rows[Math.min(row, rows.length - 1)]![Math.min(column, xs.length - 2)]!;
-      if (!cell.lines.length) filled++;
-      cell.lines.push(segment);
+      const parts: { cell: Cell; pieces: Piece[] }[] = []; let outside = false;
+      for (const piece of segment.pieces) { const cell = owner(piece.x + Math.min(piece.width / 2, 12), segment.y + segment.height / 2), last = parts[parts.length - 1]; if (!cell) { outside = true; break; } if (last?.cell === cell) last.pieces.push(piece); else parts.push({ cell, pieces: [parts.length ? { ...piece, space: false } : piece] }); }
+      if (outside || !parts.length) continue;
+      taken.push(segment); for (const part of parts) share.push([part.cell, [parts.length > 1 ? segmentOf(part.pieces) : segment]]);
     }
-    if (filled < 3) continue;
-    for (const row of rows) row.forEach((cell, i) => { if (cell.lines.length) { const inner = { x: xs[i]! + 2, y: 0, width: xs[i + 1]! - xs[i]! - 4, height: 1 }, box = union(cell.lines), before = box.x - inner.x, after = right(inner) - right(box); cell.align = before > after * 2.2 + 3 ? 'right' : before > 6 && Math.abs(before - after) < Math.max(4, inner.width * .08) ? 'center' : 'left'; } });
+    if (new Set(share.map(([cell]) => cell)).size < 3) continue;
+    for (const [cell, list] of share) cell.lines.push(...list); for (const segment of taken) used.add(segment);
+    for (const row of rows) row.forEach((cell, i) => { if (cell.lines.length) { const end = xs[i + (cell.span ?? 1)]!, inner = { x: xs[i]! + 2, y: 0, width: end - xs[i]! - 4, height: 1 }, box = union(cell.lines), before = box.x - inner.x, after = right(inner) - right(box); cell.align = before > after * 2.2 + 3 ? 'right' : before > 6 && Math.abs(before - after) < Math.max(4, inner.width * .08) ? 'center' : 'left'; } });
+    // Numbers in a narrow column stand at its right edge, although little space is left before them.
+    xs.slice(1).forEach((_, c) => {
+      const list = rows.map(row => row[c]!).filter(cell => !cell.span && cell.lines.length), boxes = list.map(cell => union(cell.lines)), spread = (values: number[]): number => Math.max(...values) - Math.min(...values);
+      if (list.length > 2 && spread(boxes.map(right)) < 2 && spread(boxes.map(box => box.x)) > 3) for (const cell of list) cell.align = 'right';
+    });
     tables.push({ kind: 'table', ...area, columns: xs.slice(1).map((x, i) => ({ x: xs[i]!, width: x - xs[i]! })), rows, ruled: true, heights: ys.slice(1).map((y, i) => y - ys[i]!) });
   }
   return tables;
@@ -221,13 +264,12 @@ function openTable(rows: readonly Row[], start: number): { table: Table; next: n
   return { table: { kind: 'table', ...area, columns: bounds, rows: cells, ruled: false, heights: group.map((row, i) => (group[i + 1]?.y ?? bottom(row)) - row.y) }, next: end + 1 };
 }
 export function layoutPage(pieces: readonly Piece[], pictures: readonly Box[], rules: Rules, page: { width: number; height: number }, body: number): PageLayout {
-  const zones: Zone[] = [], segments = rowsOf(pieces).flatMap(row => row.segments), tables = ruledTables(rules, segments), blocks: Block[] = [];
-  const inTable = (segment: Segment): boolean => tables.some(table => table.rows.some(row => row.some(cell => cell.lines.includes(segment))));
-  const loose = segments.filter(segment => !inTable(segment));
+  const zones: Zone[] = [], segments = mendRows(rowsOf(pieces)).flatMap(row => row.segments), used = new Set<Segment>(), tables = ruledTables(rules, segments, used), blocks: Block[] = [];
+  const loose = segments.filter(segment => !used.has(segment));
   const content = [...segments, ...tables, ...pictures], whole = content.length ? union(content) : { x: 56, y: 56, width: page.width - 112, height: page.height - 112 };
   const order: { block: Block; area: number }[] = [], areas = areasOf(loose);
   areas.forEach(({ segments: part, set, column: position }, index) => {
-    const area = union(part), rows = rowsOf(part.flatMap(segment => segment.pieces)), column = set ? area : { ...area, x: whole.x, width: whole.width };
+    const area = union(part), rows = mendRows(rowsOf(part.flatMap(segment => segment.pieces))), column = set ? area : { ...area, x: whole.x, width: whole.width };
     zones.push({ x: column.x, width: column.width, top: area.y, set, column: position });
     let run: Segment[] = [];
     const flush = (): void => { if (run.length) for (const block of paragraphsOf(run, column, body)) order.push({ block, area: index }); run = []; };
@@ -255,4 +297,50 @@ export function layoutPage(pieces: readonly Piece[], pictures: readonly Box[], r
   }
   blocks.push(...order.map(item => Object.assign(item.block, { zone: item.area })));
   return { blocks, zones, left: whole.x, right: right(whole), top: whole.y, bottom: bottom(whole) };
+}
+/** A block of text that stands on its own, with its paragraphs. */
+export interface Frame extends Box { paragraphs: Paragraph[] }
+export interface FreeLayout { frames: Frame[]; tables: Table[]; /** Whether text stands side by side outside of tables and even columns. */ scattered: boolean }
+/** Groups text by its position only, so every block can keep its exact place on the page. */
+export function freeLayout(pieces: readonly Piece[], rules: Rules, fills: readonly Box[], body: number): FreeLayout {
+  const used = new Set<Segment>(), rows = mendRows(rowsOf(pieces)), segments = rows.flatMap(row => row.segments), tables = ruledTables(rules, segments, used), lines: Segment[] = [];
+  const holds = (box: Box, line: Box): boolean => { const x = line.x + line.width / 2, y = line.y + line.height / 2; return x > box.x && x < right(box) && y > box.y && y < bottom(box); };
+  const areaOf = (line: Box): string => fills.map((fill, i) => (fill.height > line.height * 3 && holds(fill, line) ? i : -1)).filter(i => i >= 0).join();
+  // Tables without lines are kept as tables when they list amounts, because then their rows surely belong together.
+  const groups = new Map<string, Row[]>();
+  for (const row of rows) { const parts = new Map<string, Segment[]>(); for (const segment of row.segments) if (!used.has(segment)) { const key = areaOf(segment); parts.set(key, [...parts.get(key) ?? [], segment]); } for (const [key, list] of parts) groups.set(key, [...groups.get(key) ?? [], { ...union(list), segments: list, baseline: row.baseline }]); }
+  for (const list of groups.values()) for (let i = 0; i < list.length;) {
+    const found = openTable(list, i); if (!found) { i++; continue; }
+    const cells = found.table.rows.flatMap(row => row.filter(cell => cell.lines.length)), short = cells.filter(cell => cell.lines.every(line => textOf(line).length < 26)).length;
+    const amounts = found.table.columns.some((_, c) => { if (!c) return false; const texts = found.table.rows.flatMap(row => (row[c]!.lines.length ? [row[c]!.lines.map(textOf).join(' ')] : [])), numbers = texts.filter(text => /^[-+−(]?[€$£]?\s?\d[\d\s.,]*[)%]?\s?\S{0,3}$/.test(text)); return numbers.length > 1 && numbers.length >= texts.length / 2; });
+    if (!amounts || short < cells.length * .7 || cells.some(cell => cell.lines.length > 1)) { i++; continue; }
+    // Its rows begin a little above their letters.
+    found.table.y -= 2; found.table.height += 2; found.table.heights[found.table.heights.length - 1]! += 2;
+    tables.push(found.table); for (const row of list.slice(i, found.next)) for (const segment of row.segments) used.add(segment); i = found.next;
+  }
+  for (const row of rows) for (const segment of row.segments) {
+    if (used.has(segment)) continue;
+    // A list mark belongs to the text behind it.
+    const last = lines[lines.length - 1];
+    if (last && row.segments.includes(last) && /^([•◦▪‣·●○■□–—*➢➤✓✔-]|\(?(\d{1,3}|[a-zA-Z]|[ivxIVX]{1,5})[.)])$/u.test(textOf(last)) && segment.x - right(last) < 40) lines[lines.length - 1] = segmentOf([...last.pieces, { ...segment.pieces[0]!, text: '\t' + segment.pieces[0]!.text }, ...segment.pieces.slice(1)]);
+    else lines.push(segment);
+  }
+  const inside = lines.map(line => fills.map((fill, i) => (holds(fill, line) ? i : -1)).filter(i => i >= 0).join());
+  const over = (a: Box, b: Box): number => Math.min(right(a), right(b)) - Math.max(a.x, b.x);
+  const next = lines.map((line, i) => { let best = -1, others = 0; lines.forEach((other, k) => { if (k === i || other.baseline < line.baseline + Math.min(line.size, other.size) * .4 || over(line, other) < Math.min(line.width, other.width, 24) * .3) return; if (best < 0 || other.baseline < lines[best]!.baseline - other.size * .4) { best = k; others = 0; } else if (Math.abs(other.baseline - lines[best]!.baseline) <= other.size * .4) others++; }); return others ? -1 : best; });
+  const before = lines.map((line, i) => { let best = -1, others = 0; lines.forEach((other, k) => { if (k === i || other.baseline > line.baseline - Math.min(line.size, other.size) * .4 || over(line, other) < Math.min(line.width, other.width, 24) * .3) return; if (best < 0 || other.baseline > lines[best]!.baseline + other.size * .4) { best = k; others = 0; } else if (Math.abs(other.baseline - lines[best]!.baseline) <= other.size * .4) others++; }); return others ? -1 : best; });
+  const joined = (i: number): number => {
+    const k = next[i]!; if (k < 0 || before[k] !== i || inside[i] !== inside[k]) return -1;
+    const a = lines[i]!, b = lines[k]!, size = Math.max(a.size, b.size); if (b.baseline - a.baseline > size * 2.7) return -1;
+    if (rules.horizontal.some(rule => { const y = rule.y + rule.height / 2; return y > a.baseline - 1 && y < b.baseline - b.size * .5 && over(rule, a) > 4 && over(rule, b) > 4; })) return -1;
+    const even = Math.abs(a.x - b.x) < 3 || Math.abs(right(a) - right(b)) < 3 || Math.abs(a.x + a.width / 2 - b.x - b.width / 2) < 3;
+    return even || Math.abs(a.size - b.size) < .6 && Math.abs(a.x - b.x) < size * 4 && b.baseline - a.baseline < size * 1.9 ? k : -1;
+  };
+  const link = lines.map((_, i) => joined(i)), starts = new Set(lines.keys()); link.forEach(k => { if (k >= 0) starts.delete(k); });
+  const frames = [...starts].map((start): Frame => { const list: Segment[] = []; for (let i = start; i >= 0; i = link[i]!) list.push(lines[i]!); const box = union(list); return { ...box, paragraphs: paragraphsOf(list, box, body) }; });
+  const count = (frame: Frame): number => frame.paragraphs.reduce((sum, item) => sum + item.lines.length, 0);
+  // Even columns of running text, and lines with something at the right edge, also work as flowing text.
+  const columns = areasOf(lines).filter(area => area.set), place = (frame: Frame): string | undefined => { const line = frame.paragraphs[0]!.lines[0]!, area = columns.find(item => item.segments.some(segment => segment.baseline === line.baseline && segment.x <= line.x + 1 && right(segment) >= line.x)); return area && area.set + '/' + area.column; };
+  const scattered = frames.some((a, i) => frames.some((b, k) => k > i && count(a) + count(b) > 3 && Math.min(count(a), count(b)) > 1 && Math.min(bottom(a), bottom(b)) - Math.max(a.y, b.y) > 4 && (place(a) === undefined || place(b) === undefined)));
+  return { frames, tables, scattered };
 }

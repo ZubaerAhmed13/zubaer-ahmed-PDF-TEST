@@ -36,15 +36,16 @@ export async function writeXlsx(pages: readonly OfficePage[]): Promise<Blob> {
   const joined = (lines: readonly Segment[]): string => [...lines].sort((a, b) => a.baseline - b.baseline || a.x - b.x).map((line, i) => (i ? ' ' : '') + line.pieces.map(piece => (piece.space ? ' ' : '') + piece.text).join('').replace(/[^\S\t]+/g, ' ')).join('').trim();
   const bold = (lines: readonly Segment[]): boolean => lines.length > 0 && lines.every(line => line.pieces.every(piece => piece.bold));
   const sheets = pages.map(page => {
-    const rows: (Entry | null)[][] = [], widths: number[] = [];
+    const rows: (Entry | null)[][] = [], widths: number[] = [], merges: string[] = [];
     for (const block of page.layout.blocks) {
       if (block.kind === 'picture') continue;
       if (rows.length) rows.push([]);
       if (block.kind === 'paragraph') { const text = joined(block.lines); if (text) rows.push(text.includes('\t') ? text.split('\t').map(part => ({ text: part.trim(), bold: bold(block.lines), right: false, wrap: false })) : [{ text, bold: bold(block.lines), right: false, wrap: false }]); continue; }
       block.columns.forEach((item, i) => { widths[i] = Math.max(widths[i] ?? 0, item.width / 5.4); });
-      for (const row of block.rows) rows.push(row.map(cell => { const text = joined(cell.lines); if (text) widths[row.indexOf(cell)] = Math.max(widths[row.indexOf(cell)] ?? 0, Math.min(60, text.length * 1.05 + 2)); return text ? { text, bold: bold(cell.lines), right: cell.align === 'right', wrap: text.length > 60 } : null; }));
+      if (block.ruled) block.rows.forEach((row, r) => row.forEach((cell, c) => { if (!cell.covered && (cell.span || cell.down)) merges.push(`${column(c)}${rows.length + r + 1}:${column(c + (cell.span ?? 1) - 1)}${rows.length + r + (cell.down ?? 1)}`); }));
+      for (const row of block.rows) rows.push(row.map(cell => { const text = joined(cell.lines); if (text && !cell.span) widths[row.indexOf(cell)] = Math.max(widths[row.indexOf(cell)] ?? 0, Math.min(60, text.length * 1.05 + 2)); return text ? { text, bold: bold(cell.lines), right: cell.align === 'right', wrap: text.length > 60 } : null; }));
     }
-    return { name: 'Page ' + page.number, rows, widths };
+    return { name: 'Page ' + page.number, rows, widths, merges };
   });
   const mark = decimalMark(sheets.flatMap(sheet => sheet.rows.flatMap(row => row.map(cell => cell?.text ?? ''))));
   const styles: string[] = ['0|0|0|0'], formats: string[] = [], style = (format: number, heavy: boolean, right: boolean, wrap: boolean): number => { const key = `${format}|${heavy ? 1 : 0}|${right ? 1 : 0}|${wrap ? 1 : 0}`; let at = styles.indexOf(key); if (at < 0) at = styles.push(key) - 1; return at; };
@@ -71,6 +72,6 @@ export async function writeXlsx(pages: readonly OfficePage[]): Promise<Blob> {
     'xl/_rels/workbook.xml.rels': relationships([...sheets.map((_, i) => ({ id: 'rId' + (i + 1), type: 'worksheet', target: `worksheets/sheet${i + 1}.xml` })), { id: 'rIdStyles', type: 'styles', target: 'styles.xml' }]),
     'xl/styles.xml': `${HEAD}<styleSheet ${main}>${formats.length ? `<numFmts count="${formats.length}">${formats.map((code, i) => `<numFmt numFmtId="${164 + i}" formatCode="${xml(code)}"/>`).join('')}</numFmts>` : ''}<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${styles.length}">${styles.map(key => { const [format, heavy, right, wrap] = key.split('|'); return `<xf numFmtId="${format}" fontId="${heavy}" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"${right === '1' || wrap === '1' ? ` applyAlignment="1"><alignment${right === '1' ? ' horizontal="right"' : ''}${wrap === '1' ? ' wrapText="1" vertical="top"' : ''}/></xf>` : '/>'}`; }).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
   };
-  sheets.forEach((sheet, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = `${HEAD}<worksheet ${main}>${sheet.widths.length ? `<cols>${sheet.widths.map((width, c) => `<col min="${c + 1}" max="${c + 1}" width="${Math.round(Math.max(8, Math.min(70, width ?? 10)) * 10) / 10}" customWidth="1"/>`).join('')}</cols>` : ''}<sheetData>${bodies[i]}</sheetData></worksheet>`; });
+  sheets.forEach((sheet, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = `${HEAD}<worksheet ${main}>${sheet.widths.length ? `<cols>${sheet.widths.map((width, c) => `<col min="${c + 1}" max="${c + 1}" width="${Math.round(Math.max(8, Math.min(70, width ?? 10)) * 10) / 10}" customWidth="1"/>`).join('')}</cols>` : ''}<sheetData>${bodies[i]}</sheetData>${sheet.merges.length ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map(range => `<mergeCell ref="${range}"/>`).join('')}</mergeCells>` : ''}</worksheet>`; });
   return zipOffice(files);
 }

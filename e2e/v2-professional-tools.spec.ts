@@ -1,7 +1,7 @@
 import {expect,test,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import JSZip from 'jszip';
-import {PDFDict,PDFDocument,PDFName,PDFString,StandardFonts} from 'pdf-lib';
+import {PDFDict,PDFDocument,PDFName,PDFString,StandardFonts,rgb} from 'pdf-lib';
 import {readFile} from 'node:fs/promises';
 const base='/zubaer-ahmed-PDF-TEST/',n=PDFName.of;
 async function letter(pages=2){
@@ -78,6 +78,21 @@ test('Export PDF writes editable Word, Excel and PowerPoint files on the device'
   const excel=await part('xlsx','xl/worksheets/sheet1.xml');expect(excel.text).toContain('<v>1240.5</v>');expect(excel.text).toContain('Stones');expect(Object.keys(excel.zip.files).filter(name=>/worksheets\/sheet/.test(name))).toHaveLength(2);
   const slides=await part('pptx','ppt/slides/slide2.xml');expect(slides.text).toContain('Letter number 2');expect(Object.keys(slides.zip.files).some(name=>/media\/page1/.test(name))).toBe(true);
   expect(uploads).toEqual([]);
+});
+test('Word export keeps a page with a coloured side box in place, and running text on simple pages',async({page})=>{
+  const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica),sheet=doc.addPage([500,700]);
+  sheet.drawRectangle({x:320,y:420,width:140,height:200,color:rgb(.15,.23,.41)});
+  for(let i=0;i<8;i++)sheet.drawText(`Main text line number ${i} of the notice`,{x:40,y:600-i*16,size:11,font});
+  for(let i=0;i<3;i++)sheet.drawText(`Side note ${i}`,{x:335,y:590-i*18,size:11,font,color:rgb(1,1,1)});
+  doc.addPage([500,700]).drawText('A simple second page',{x:40,y:600,size:11,font});
+  await page.goto(base+'#/tools/pdf-to-images');await page.locator('[data-file-input]').setInputFiles({name:'notice.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())});
+  await page.locator('select[name=format]').selectOption('docx');await expect(page.getByLabel('Layout')).toBeVisible();await audit(page);
+  const text=async(layout:string)=>{await page.getByLabel('Layout').selectOption(layout);const zip=await JSZip.loadAsync(await result(page));await page.getByRole('button',{name:'Return to editing'}).click();return zip.file('word/document.xml')!.async('string');};
+  const auto=await text('auto'),boxes=[...auto.matchAll(/<wp:anchor.*?<\/wp:anchor>/gs)].map(match=>match[0]);
+  const side=boxes.find(box=>box.includes('Side note 0'))!;expect(side).toContain('Side note 2');expect(side).not.toContain('Main text');expect(side).toContain('w:val="ffffff"');expect(boxes.some(box=>box.includes('behindDoc="1"'))).toBe(true);
+  expect(auto.slice(auto.lastIndexOf('</wp:anchor>'))).toContain('A simple second page');expect(auto.match(/<w:sectPr>/g)).toHaveLength(2);
+  expect(await text('flow')).not.toContain('<wp:anchor');expect((await text('exact')).split('<wp:anchor').some(box=>box.includes('A simple second page'))).toBe(true);
+  await page.locator('select[name=format]').selectOption('xlsx');await expect(page.getByLabel('Layout')).toBeHidden();
 });
 test('Organize inserts pages from another PDF and blank pages, and extracts a selection',async({page})=>{
   await page.setViewportSize({width:1360,height:850});await open(page,'organize',2);await expect(page.locator('.df2-plan-row')).toHaveCount(2);
