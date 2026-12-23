@@ -1,7 +1,8 @@
 import { runWorkerOperation } from '../pdf/workerClient';
 import type { OperationResult, OutputFile, WorkerOperation } from '../pdf/types';
 import { createPreview, pdfToImages, type PreviewController } from '../pdf/render';
-import { activeTools, getTool, groups, mainTools, v2Tools, type V2Tool } from './catalog';
+import { activeTools, getTool,takesOffice, groups, mainTools, v2Tools, type V2Tool } from './catalog';
+import {isOffice,isPicture,officeAccept} from '../pdf/officeFormats';
 import {icon,toolIcon} from './icons';
 import { mountPageOrganizer, type PageOrganizer } from './pageOrganizer';
 import { V2ImagePreview } from './imagePreview';
@@ -93,6 +94,8 @@ const select=(name:string,title:string,values:[string,string][])=>`<label class=
 function toolOptions(id:string):string{
   switch(id){
     case 'ocr':return (serverProcessingAvailable()?select('processingMode','Processing location',[['device','On this device'],['server','Temporary server processing']]):'')+select('language','Recognition language',[['eng','English'],['deu','German (Deutsch)'],['eng+deu','English + German']])+`<fieldset data-ocr-local data-processing-local class="df2-ocr-local"><legend>On-device recognition</legend>`+field('pages','Pages (blank means all)','')+`<label class="df2-control">Maximum pages per run (1–30)<input name="maxPages" type="number" min="1" max="30" step="1" value="10" required></label><label class="df2-check"><input name="skipExistingText" type="checkbox" checked> Skip pages with existing selectable text</label><details><summary>Recognition preview and corrections</summary>${select('rotation','Recognition rotation',[['0','No rotation'],['90','90° clockwise'],['180','180°'],['270','270° clockwise']])}${field('deskew','Deskew angle (−15° to 15°)','0','number')}${select('cleanup','Recognition cleanup',[['original','Original appearance'],['grayscale','Grayscale'],['contrast','Higher contrast'],['binary','Black and white']])}${field('previewPage','Preview page','1','number')}<button type="button" class="df2-btn df2-btn-outline" data-ocr-preview>Review recognition preview</button><p data-ocr-preview-status role="status" aria-live="polite"></p><div data-ocr-preview-pair></div></details><p class="df2-organize-warning">OCR runs on this device using English/German models served by DocFlow. No document upload. Maximum 40 MB input and 30 selected pages per run. Unprocessed pages stay unchanged; retry them from your original. Corrections affect recognition only; the source scan stays visible. OCR can make mistakes and does not certify accessibility. Adding a text layer invalidates existing digital signatures. Review important names and numbers.</p></fieldset><div data-ocr-server data-processing-server hidden></div>`;
+    case 'office-pdf':return '<div data-office-several>'+select('output','Several files',[['one','One PDF in this order'],['each','A separate PDF for each file']])+'</div><div data-office-sheets>'+select('fit','Excel sheets',[['file','Pages as set in the file'],['width','All columns on one page'],['page','Every sheet on one page']])+'</div><div data-office-word>'+select('changes','Tracked changes in Word',[['show','Show the changes'],['final','Show the final text']])+'</div>'
+      +'<label class="df2-check"><input type="checkbox" name="comments"> Keep comments as PDF notes</label><label class="df2-check" data-office-slides><input type="checkbox" name="notes"> Add pages with speaker notes</label><label class="df2-check"><input type="checkbox" name="archive"> Archive format (PDF/A)</label><details><summary>Fonts</summary><div data-office-fonts></div></details>';
     case 'office-to-pdf':return '<div data-processing-server></div>';
     case 'workflow':case 'batch':return '<div data-pipeline-editor></div>';
     case 'sign-visual':return `<p class="df2-organize-warning">This adds a visible signature mark. It is not a digital certificate or a cryptographic signature. PDFs containing existing certificate signatures are not supported by this tool.</p><div data-signature-pad-host></div><button type="button" class="df2-btn df2-btn-outline" data-signature-place>Place drawing</button><label class="df2-control">Typed signature<input name="signatureText" maxlength="150" autocomplete="off" placeholder="Your name"></label><button type="button" class="df2-btn df2-btn-outline" data-signature-type>Place typed signature</button>`;
@@ -295,8 +298,16 @@ class DocFlowV2 {
       if(!isPhone()&&!this.phonePages||this.stage!=='work'||!this.preview||!width||Math.abs(width-this.stageWidth)<4)return;
       this.stageWidth=width;if(this.phonePages)this.phonePages.setZoom(this.zoom);else void this.showPage(this.currentPage);
     },180);});
-    void this.navigate();
+    void this.navigate().then(()=>this.resumeOffice());
   }
+  /** Continues with the files that were chosen before the page reloaded for the converter. */
+  private async resumeOffice():Promise<void>{
+    const {officeReloadDone,takeOfficeHandoff}=await import('./officeHandoff'),handoff=await takeOfficeHandoff();if(!handoff)return;
+    officeReloadDone();if(!globalThis.crossOriginIsolated){toast('This browser cannot convert Office files. Use a current version of Chrome, Edge, Firefox or Safari.');return;}
+    if(handoff.tool==='office-pdf'){await this.openFiles('office-pdf',handoff.files);return;}
+    history.replaceState(null,'',base+handoff.tool);await this.navigate();if(this.tool?.id===handoff.tool)await this.receive(handoff.files);
+  }
+  private officeFonts:string[]=[];
   private header():string {
     return `<a class="df2-skip" href="#df2-main">Skip to content</a>
       <header class="df2-header">
@@ -376,7 +387,7 @@ class DocFlowV2 {
         <div class="df2-filters" role="group" aria-label="Tool categories">${groups.map(group=>`<button type="button" data-category="${group.id}" aria-pressed="${String(this.filter===group.id)}">${esc(group.label)}</button>`).join('')}</div>
         <div class="df2-catalog-status" aria-live="polite">${matches.length} ${matches.length===1?'tool':'tools'}</div>
         <div class="df2-toolgrid">${matches.map(t=>this.card(t)).join('')}</div>
-        <p class="df2-empty" data-no-tools ${matches.length?'hidden':''}>${esc(noToolMessage(this.search))}</p>
+        <p class="df2-empty" data-no-tools ${matches.length?'hidden':''}>${esc(noToolMessage)}</p>
       </section>
       <section class="df2-principles"><span>01 <b>Choose a tool</b></span><i></i><span>02 <b>Work with your document</b></span><i></i><span>03 <b>Download the result</b></span></section>
     </main><footer class="df2-footer"><span>docflow. &nbsp; Precision made simple.</span><span>Version 2.0${serverProcessingAvailable()?'':' · Your PDFs are processed on this device'}</span></footer>${tabsMarkup(tab)}`;
@@ -566,7 +577,7 @@ class DocFlowV2 {
             <strong>Drag ${tool.multiple?'your files':'a file'} here</strong><span>or choose from your device</span>
             <label class="df2-btn df2-btn-main">Choose ${tool.multiple?'files':'a file'}<input type="file" data-file-input accept="${tool.accepts}" ${tool.multiple?'multiple':''}></label>
             ${tool.id==='images-to-pdf'?'<label class="df2-btn df2-btn-outline">Take a photo<input type="file" data-photo-upload accept="image/jpeg,image/png" capture="environment"></label>':''}
-            <small>${tool.id==='office-to-pdf'?'DOCX, PPTX or XLSX · 25 MB · 100 output pages':tool.accepts.includes('.png')?'JPG or PNG images':'PDF documents'} · ${tool.id==='office-to-pdf'?'Server processing requires sign-in and upload consent':tool.id==='redact-secure'?'40 MB · 15 pages maximum':['workflow','batch'].includes(tool.id)?'20 PDFs · 50 MB each · 150 MB total':'150 MB per file · 250 MB total'}</small>
+            <small>${tool.id==='office-pdf'?'Word, Excel, PowerPoint, OpenDocument or images · 100 MB for each file':tool.id==='images-to-pdf'?'JPG, PNG, Word, Excel or PowerPoint':tool.id==='merge'?'PDF, Word, Excel or PowerPoint':tool.id==='office-to-pdf'?'DOCX, PPTX or XLSX · 25 MB · 100 output pages':tool.accepts.includes('.png')?'JPG or PNG images':'PDF documents'} · ${tool.id==='office-to-pdf'?'Server processing requires sign-in and upload consent':tool.id==='redact-secure'?'40 MB · 15 pages maximum':['workflow','batch'].includes(tool.id)?'20 PDFs · 50 MB each · 150 MB total':'150 MB per file · 250 MB total'}</small>
           </div><p class="df2-upload-note" role="status" aria-live="polite">Your original files will not be overwritten. You can review the result before downloading.</p>
           ${this.uploadRecents()}
         </div></div>
@@ -574,7 +585,7 @@ class DocFlowV2 {
     this.bindDrop();
   }
   private uploadRecents():string {
-    const images=this.tool!.accepts.includes('.png');
+    const images=this.tool!.accepts.includes('.png');if(this.tool!.id==='office-pdf')return '';
     const items=this.recents.list.filter(item=>images?item.file.type.startsWith('image/'):/\.pdf$/i.test(item.file.name));
     return items.length&&this.tool!.id!=='office-to-pdf'?`<section class="ph-only ph-upload-recents" aria-labelledby="ph-upload-recents"><h2 id="ph-upload-recents">Recent</h2><ul class="ph-files">${recentRows(items,false)}</ul></section>`:'';
   }
@@ -599,8 +610,23 @@ class DocFlowV2 {
   }
   private async receive(files:File[]):Promise<void> {
     const tool=this.tool;if(!tool)return;
-    const good=files.filter(file=>tool.id==='office-to-pdf'?/\.(docx|pptx|xlsx)$/i.test(file.name):tool.accepts.includes('.png')?(/image\/(png|jpeg)/.test(file.type)||/\.(png|jpe?g)$/i.test(file.name)):(file.type==='application/pdf'||/\.pdf$/i.test(file.name)));
-    if(good.length!==files.length||!good.length){const el=this.root.querySelector<HTMLElement>('.df2-upload-note'),message='Choose supported '+(tool.id==='office-to-pdf'?'DOCX/PPTX/XLSX':tool.accepts.includes('.png')?'JPG/PNG':'PDF')+' files only.';if(el)el.textContent=message;else this.message(message);return;}
+    // Office files become PDFs first. Create PDF hands them to the Office tool, where they can be arranged with pictures.
+    if((tool.id==='images-to-pdf'||tool.id==='office-pdf')&&files.some(isOffice)&&files.every(file=>isOffice(file)||isPicture(file))||takesOffice(tool.id)&&files.some(isOffice)&&files.every(file=>isOffice(file)||/\.pdf$/i.test(file.name)||file.type==='application/pdf')){
+      if(this.busy){this.message('Cancel or finish this processing attempt before changing files.');return;}
+      const target=takesOffice(tool.id)?tool.id:'office-pdf',say=(text:string)=>{const note=this.root.querySelector<HTMLElement>('.df2-upload-note');if(note)note.textContent=text;else this.message(text);};
+      const large=files.find(file=>isOffice(file)&&file.size>100*1048576);if(large){say(large.name+' is larger than 100 MB. Split it into smaller documents.');return;}
+      const {prepareOfficePage,convertWithDialog,missingText}=await import('./officeTools');
+      if(this.tool!==tool)return;
+      const state=await prepareOfficePage(target,target===tool.id||tool.id==='images-to-pdf'?[...this.files,...files]:files);
+      if(state!=='ready'){say(state==='reloading'?'Preparing the converter…':state);return;}
+      if(target==='office-pdf'){if(tool.id!=='office-pdf'){const all=[...this.files,...files];this.files=[];this.result=null;await this.openFiles('office-pdf',all);return;}}
+      else{
+        try{const converted=await convertWithDialog(files);if(!converted||this.tool!==tool)return;files=converted.files;if(converted.missing.length)toast(missingText(converted.missing));}
+        catch(error){say(error instanceof Error?error.message:'This file could not be converted.');return;}
+      }
+    }
+    const good=files.filter(file=>tool.id==='office-pdf'?isOffice(file)||isPicture(file):tool.id==='office-to-pdf'?/\.(docx|pptx|xlsx)$/i.test(file.name):tool.accepts.includes('.png')?(/image\/(png|jpeg)/.test(file.type)||/\.(png|jpe?g)$/i.test(file.name)):(file.type==='application/pdf'||/\.pdf$/i.test(file.name)));
+    if(good.length!==files.length||!good.length){const el=this.root.querySelector<HTMLElement>('.df2-upload-note'),message='Choose supported '+(tool.id==='office-pdf'?'Word, Excel, PowerPoint, OpenDocument, JPG or PNG':tool.id==='office-to-pdf'?'DOCX/PPTX/XLSX':tool.accepts.includes('.png')?'JPG/PNG':'PDF')+' files only.';if(el)el.textContent=message;else this.message(message);return;}
     if(this.busy||this.serverProcessing?.held){this.message('Cancel or finish this processing attempt before changing files.');return;}
     const candidate=tool.multiple?[...this.files,...good]:good.slice(0,1);
     try{validateToolFiles(tool,candidate);}
@@ -643,7 +669,7 @@ class DocFlowV2 {
             <button type="button" class="df2-subtle" data-select-all-pages aria-label="Select all pages">Select all</button>
             <button type="button" class="df2-subtle" data-clear-pages aria-label="Clear page selection">Clear</button>
             <span data-page-selection-count role="status"></span></div>`:''}
-          <div class="df2-rail-list">${this.files.map((file,i)=>`<article class="df2-file" data-file-index="${i}"><span class="df2-file-badge">${tool.id==='office-to-pdf'?esc(file.name.split('.').pop()!.toUpperCase()):'PDF'}</span><div><b title="${esc(file.name)}">${esc(file.name)}</b><small>${bytes(file.size)}</small></div>
+          <div class="df2-rail-list">${this.files.map((file,i)=>`<article class="df2-file" data-file-index="${i}"><span class="df2-file-badge" ${tool.id==='office-pdf'?'data-long':''}>${tool.id==='office-to-pdf'||tool.id==='office-pdf'?esc(file.name.split('.').pop()!.toUpperCase().slice(0,4)):'PDF'}</span><div><b title="${esc(file.name)}">${esc(file.name)}</b><small>${bytes(file.size)}</small></div>
           ${['merge','workflow','batch'].includes(tool.id)?`<button type="button" class="df2-subtle df2-file-preview" data-preview-file="${i}" aria-label="Preview ${esc(file.name)}${tool.id==='merge'?', document '+(i+1):''}" aria-pressed="${this.activeFile===i}">Preview</button>`:''}
           ${tool.multiple?`<div class="df2-file-actions">${tool.id==='merge'&&this.files.length>1?'<span data-merge-drag-handle draggable="true" aria-hidden="true" title="Drag to reorder">⠿</span>':''}<button data-move-up="${i}" aria-label="Move ${esc(file.name)} up" ${i===0?'disabled':''}>↑</button><button data-move-down="${i}" aria-label="Move ${esc(file.name)} down" ${i===this.files.length-1?'disabled':''}>↓</button><button data-remove-file="${i}" aria-label="Remove ${esc(file.name)}"><span class="df2-wide-only" aria-hidden="true">×</span><span class="ph-only">${icon('minus')}</span></button></div><button type="button" class="ph-row" data-ph-file="${i}" aria-label="Actions for ${esc(file.name)}, file ${i+1}"></button><span class="ph-grip" data-ph-grip aria-hidden="true">${icon('grip')}</span>`:''}</article>`).join('')}
           <div class="df2-page-thumbs" role="group" aria-label="Page thumbnails"></div></div>
@@ -684,6 +710,7 @@ class DocFlowV2 {
     this.root.querySelector<HTMLInputElement>('[name=readerPage]')?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();void this.jumpReaderPage();}});
     if(tool.id==='merge'&&this.files.length>1)this.mountMergeDrag();
     if(tool.id==='pdf-to-images')this.updateExportFormat();
+    if(tool.id==='office-pdf')this.updateOfficeOptions();
     if(tool.id==='protect-pdf'||tool.id==='page-numbers')this.syncOptionGroups();
     this.mountPhoneWork();
     void this.loadPreview();
@@ -776,7 +803,7 @@ class DocFlowV2 {
     const file=this.files[this.activeFile]??this.files[0],canvas=this.root.querySelector<HTMLCanvasElement>('[data-page-canvas]'),
       status=this.root.querySelector<HTMLElement>('[data-render-status]');
     if(!file||!canvas||!status)return;
-    if(this.tool?.id==='office-to-pdf'){canvas.hidden=true;const paper=this.root.querySelector<HTMLElement>('.df2-canvas-paper'),zoom=this.root.querySelector<HTMLElement>('.df2-zoom');if(paper)paper.hidden=true;if(zoom)zoom.hidden=true;status.textContent='Office preview is available after conversion. Your file stays on this device until you sign in, accept the upload notice and run conversion.';return;}
+    if(this.tool?.id==='office-to-pdf'||this.tool?.id==='office-pdf'){const local=this.tool.id==='office-pdf';canvas.hidden=true;const paper=this.root.querySelector<HTMLElement>('.df2-canvas-paper'),zoom=this.root.querySelector<HTMLElement>('.df2-zoom');if(paper)paper.hidden=true;if(zoom)zoom.hidden=true;status.textContent=local?'The preview appears after the PDF is created. Your files stay on this device.':'Office preview is available after conversion. Your file stays on this device until you sign in, accept the upload notice and run conversion.';return;}
     if(this.tool?.id==='images-to-pdf'){
       const rail=this.root.querySelector<HTMLElement>('.df2-page-thumbs');
       if(rail){
@@ -1157,7 +1184,7 @@ class DocFlowV2 {
   private async execute():Promise<void>{
     const tool=this.tool;
     if(tool&&['workflow','batch'].includes(tool.id)){await this.executePipeline('run');return;}
-    if(this.busy||!tool||(!tool.operation&&!['office-to-pdf','ocr','redact-secure','preview','pdf-to-images','extract-images','text-search','compare','protect-pdf','unlock-pdf','repair-pdf'].includes(tool.id))||!this.files.length)return;
+    if(this.busy||!tool||(!tool.operation&&!['office-pdf','office-to-pdf','ocr','redact-secure','preview','pdf-to-images','extract-images','text-search','compare','protect-pdf','unlock-pdf','repair-pdf'].includes(tool.id))||!this.files.length)return;
     if(tool.id==='merge'&&this.files.length<2){this.message('Choose at least two PDFs to merge.');return;}
     if(tool.id==='compare'&&this.files.length!==2){this.message('Choose exactly two PDFs, A then B, to compare.');return;}
     const form=this.root.querySelector<HTMLFormElement>('[data-options]');
@@ -1250,7 +1277,12 @@ class DocFlowV2 {
       }
       if(generation!==this.processingGeneration)return;
       let result:OperationResult;
-      if(tool.id==='ocr'){
+      if(tool.id==='office-pdf'){
+        const abort=new AbortController();let active:RunningOperation|null=null;this.cancel=()=>{abort.abort();active?.cancel();};
+        result=await this.createOfficePdf(this.files,options,abort.signal,progressMessage,job=>{active=job;});
+        if(generation!==this.processingGeneration)return;
+        this.review={kind:'pdf',title:'Review the PDF',buffer:result.outputs[0]!.buffer};
+      }else if(tool.id==='ocr'){
         const abort=new AbortController();this.cancel=()=>abort.abort();
         const {ocrPdf}=await import('../pdf/localOcr');
         if(generation!==this.processingGeneration){abort.abort();return;}
@@ -1480,7 +1512,7 @@ class DocFlowV2 {
       const matches=this.matchingTools(),empty=this.root.querySelector<HTMLElement>('[data-no-tools]');
       if(catalog)catalog.innerHTML=matches.map(tool=>this.card(tool)).join('');
       if(status)status.textContent=matches.length+(matches.length===1?' matching tool':' matching tools');
-      if(empty){empty.hidden=matches.length>0;empty.textContent=noToolMessage(this.search);}
+      if(empty){empty.hidden=matches.length>0;empty.textContent=noToolMessage;}
       target.setSelectionRange(start,start);
       return;
     }
@@ -1504,6 +1536,26 @@ class DocFlowV2 {
     const show=(selector:string,on:boolean)=>{const group=this.root.querySelector<HTMLFieldSetElement>(selector);if(group){group.hidden=group.disabled=!on;}};
     show('[data-permissions]',this.root.querySelector<HTMLInputElement>('[name=restrict]')?.checked===true);
     show('[data-bates]',this.root.querySelector<HTMLSelectElement>('[data-options] [name=format]')?.value==='bates');
+  }
+  /** Shows only the choices that fit the chosen files. */
+  private updateOfficeOptions():void{
+    const kind=(pattern:RegExp)=>this.files.some(file=>pattern.test(file.name)),show=(selector:string,on:boolean)=>{const node=this.root.querySelector<HTMLElement>(selector);if(node)node.hidden=!on;};
+    show('[data-office-several]',this.files.length>1);show('[data-office-sheets]',kind(/\.(xls[xm]?|xltx|ods)$/i));show('[data-office-word]',kind(/\.(do[ct][xm]?|rtf|odt)$/i));show('[data-office-slides]',kind(/\.(pp[ts][xm]?|potx|odp)$/i));
+    const host=this.root.querySelector<HTMLElement>('[data-office-fonts]');if(host)void import('./officeTools').then(({mountOfficeFonts})=>{if(host.isConnected)mountOfficeFonts(host,()=>this.officeFonts);});
+  }
+  private async createOfficePdf(files:readonly File[],options:Record<string,unknown>,signal:AbortSignal,report:(message:string)=>void,active:(job:RunningOperation|null)=>void):Promise<OperationResult>{
+    const [{officeToPdf},{officeOptions,missingText}]=await Promise.all([import('../pdf/officeEngine'),import('./officeTools')]),settings=officeOptions(options),one=files.length>1&&options.output!=='each';
+    if(settings.archive&&(one||files.some(isPicture)))throw Error('PDF/A works for single Office documents. Choose a separate PDF for each file, or turn PDF/A off.');
+    const outputs:OperationResult['outputs']=[],missing=new Set<string>(),fonts=new Set<string>(),run=async(operation:WorkerOperation,input:Parameters<typeof runWorkerOperation>[1],values:Record<string,unknown>)=>{const job=runWorkerOperation(operation,input,values,progress=>report(progress.message+' · '+progress.percent+'%'));active(job);try{return await job.result;}finally{active(null);}};
+    for(const [index,file] of files.entries()){
+      const place=files.length>1?`${index+1} of ${files.length} · `:'',name=file.name.replace(/\.[^.]+$/,'')+'.pdf';signal.throwIfAborted();
+      if(isPicture(file))outputs.push({name,type:'application/pdf',buffer:(await run('images-to-pdf',[{name:file.name,type:file.type,buffer:await file.arrayBuffer()}],{pageSize:'a4',orientation:'auto',margin:24})).outputs[0]!.buffer});
+      else{const pdf=await officeToPdf(file,settings,(message,percent)=>report(place+message+(percent!==undefined&&!message.includes('%')?' · '+Math.round(percent)+'%':'')),signal);pdf.missing.forEach(font=>missing.add(font));pdf.fonts.forEach(font=>fonts.add(font));outputs.push({name,type:'application/pdf',buffer:pdf.buffer});}
+    }
+    signal.throwIfAborted();this.officeFonts=[...fonts];const warning=missingText([...missing]),info={...(warning?{warning}:{})};
+    if(!one)return {outputs,info};
+    const merged=await run('merge',outputs,{});signal.throwIfAborted();
+    return {outputs:[{...merged.outputs[0]!,name:'Combined documents.pdf'}],info:{...merged.info,...info}};
   }
   private updateExportFormat():void{
     const format=this.root.querySelector<HTMLSelectElement>('[data-options] [name=format]')?.value??'',office:Record<string,string>={
@@ -1715,18 +1767,26 @@ void askPage(this.currentPage,pages).then(page=>page?this.showPage(page):undefin
     location.hash='#/';
   }
   private async chooseAndOpen():Promise<void>{
-    const files=await pickFiles('.pdf,application/pdf,.png,.jpg,.jpeg,image/png,image/jpeg',true);if(!files.length)return;
+    const files=await pickFiles('.pdf,application/pdf,.png,.jpg,.jpeg,image/png,image/jpeg,'+officeAccept,true);if(!files.length)return;
     const pdfs=files.filter(file=>file.type==='application/pdf'||/\.pdf$/i.test(file.name)),images=files.filter(file=>/^image\/(png|jpeg)$/.test(file.type)||/\.(png|jpe?g)$/i.test(file.name));
     if(pdfs.length===1&&files.length===1)await this.openFiles('preview',pdfs);
     else if(images.length===files.length)await this.openFiles('images-to-pdf',images);
+    else if(files.some(isOffice))await this.openOffice(files);
     else if(pdfs.length===files.length)await this.openFiles('merge',pdfs);
     else toast('Choose either PDFs or images, not both.');
+  }
+  /** Office files alone or with pictures go to the Office tool; together with PDFs they are combined. */
+  private async openOffice(files:File[]):Promise<void>{
+    if(this.hasWork()&&!this.nothingToLose&&!window.confirm('Leave this document? Your current files and unsaved changes will be discarded.'))return;
+    this.files=[];this.result=null;const target=files.every(file=>isOffice(file)||isPicture(file))?'office-pdf':'merge';
+    history.pushState(null,'',base+target);await this.navigate();if(this.tool?.id===target)await this.receive(files);
   }
   private createSheet():void{
     const images='.png,.jpg,.jpeg,image/png,image/jpeg',open=(tool:string,accept:string,camera=false)=>{void pickFiles(accept,!camera,camera).then(files=>files.length?this.openFiles(tool,files):undefined);};
     openSheet('Create PDF',[{items:[
       {icon:'camera',label:'Scan with camera',detail:'Take a photo, then crop and straighten it',run:()=>open('images-to-pdf',images,true)},
       {icon:'image',label:'From photos',detail:'Turn JPG or PNG pictures into one PDF',run:()=>open('images-to-pdf',images)},
+      {icon:'file',label:'From Word, Excel or PowerPoint',detail:'Turn Office files into a PDF',run:()=>void pickFiles(officeAccept,true).then(files=>files.length?this.openOffice(files):undefined)},
       {icon:'combine',label:'Combine files',detail:'Join several PDFs into one',run:()=>open('merge','.pdf,application/pdf')}
     ]}]);
   }

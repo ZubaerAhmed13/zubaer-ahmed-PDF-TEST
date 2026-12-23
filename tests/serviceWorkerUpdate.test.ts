@@ -33,17 +33,20 @@ describe('actual generated service-worker update protocol', () => {
     for (const denied of [true, false]) {
       const listeners = new Map<string, (event: unknown) => void>();
       const cache = { match: async () => undefined, put: async () => { throw Error('full'); } };
-      const response = { ok: true, clone: () => response, body: 'network-engine-bytes' };
+      const response = { ok: true, status: 200, statusText: 'OK', headers: {}, clone: () => response, body: 'network-engine-bytes' };
       runInNewContext(source, {
         self: { registration: { scope: 'https://example.test/docflow/' }, location: { origin: 'https://example.test' }, addEventListener: (name: string, callback: (event: unknown) => void) => listeners.set(name, callback) },
         URL, MessageChannel, setTimeout, clearTimeout,
-        fetch: async () => response,
+        Response, Headers, fetch: async () => response,
         caches: { open: async () => { if (denied) throw Error('denied'); return cache; }, match: async () => undefined }
       });
       for (const mode of ['cors', 'navigate']) {
         let result: Promise<unknown> | undefined;
         listeners.get('fetch')!({ request: { method: 'GET', mode, url: 'https://example.test/docflow/ocr/worker.min.js' }, respondWith: (promise: Promise<unknown>) => { result = promise; } });
-        expect(await result).toBe(response);
+        // Pages get the headers that let the Office converter share memory; their content stays the same.
+        if (mode === 'cors') { expect(await result).toBe(response); continue; }
+        const page = await result as Response;
+        expect(await page.text()).toBe('network-engine-bytes'); expect(page.headers.get('Cross-Origin-Opener-Policy')).toBe('same-origin'); expect(page.headers.get('Cross-Origin-Embedder-Policy')).toBe('require-corp');
       }
     }
   });

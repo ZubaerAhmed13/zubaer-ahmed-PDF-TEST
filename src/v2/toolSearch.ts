@@ -18,7 +18,7 @@ export function mountToolSearch(onChoose:(id:string)=>void):void{
       button.disabled=tool.readiness!=='active';button.addEventListener('click',()=>{dialog.close();onChoose(tool.id);});
       row.append(button);results.append(row);
     }
-    dialog.querySelector<HTMLElement>('[role=status]')!.textContent=matches.length?matches.length+(matches.length===1?' tool found':' tools found'):noToolMessage(input.value);
+    dialog.querySelector<HTMLElement>('[role=status]')!.textContent=matches.length?matches.length+(matches.length===1?' tool found':' tools found'):noToolMessage;
   };
   dialog.addEventListener('close',()=>{dialog.remove();if(trigger?.isConnected)trigger.focus();});
   dialog.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();dialog.close();}});

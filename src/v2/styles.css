@@ -153,7 +153,7 @@ a{color:inherit;text-decoration:none}
 .df2-page-selection button{min-height:32px}
 .df2-page-selection [data-page-selection-count]{color:#56637b;font-size:12px}
 .df2-file{display:flex;align-items:center;gap:9px;border:1px solid #e6e9f1;border-radius:11px;padding:10px 9px;margin-bottom:7px;background:#fff;min-width:0}
-.df2-file-badge{display:grid;place-items:center;background:#eae8ff;color:#6652c3;font-size:12px;font-weight:900;border-radius:7px;width:29px;height:36px;flex:0 0 29px}
+.df2-file-badge[data-long]{font-size:9.5px!important}.df2-file-badge{display:grid;place-items:center;background:#eae8ff;color:#6652c3;font-size:12px;font-weight:900;border-radius:7px;width:29px;height:36px;flex:0 0 29px}
 .df2-file>div:nth-child(2){min-width:0;flex:1}
 .df2-file b,.df2-file small{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .df2-file b{font-size:12px;color:#3b4862}

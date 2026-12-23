@@ -20,7 +20,7 @@ async function walk(directory) {
 const allFiles = await walk(DIST);
 const cacheable = allFiles
   .map((absolute) => relative(DIST, absolute).split(sep).join('/'))
-  .filter((path) => path !== 'sw.js' && path !== 'offline-manifest.json' && !path.endsWith('.map') && !path.startsWith('ocr/'))
+  .filter((path) => path !== 'sw.js' && path !== 'offline-manifest.json' && !path.endsWith('.map') && !path.startsWith('ocr/') && !path.startsWith('office/') && !path.startsWith('office-fonts/'))
   .sort();
 
 const hash = createHash('sha256');
@@ -39,6 +39,10 @@ const coreAssets = await Promise.all(cacheable.map(asset));
 const ocrAssets = await Promise.all(ocrPaths.map(asset));
 const ocrVersion = createHash('sha256').update(JSON.stringify(ocrAssets)).digest('hex').slice(0, 16);
 const ocrCache = 'docflow-ocr-' + ocrVersion;
+// The Office converter is large, so it is only stored when somebody uses it.
+const officeStamp = JSON.parse(await readFile(join(DIST, 'office', 'engine.json'), 'utf8')).stamp;
+const officeFonts = createHash('sha256'); for (const path of allFiles.map(absolute => relative(DIST, absolute).split(sep).join('/')).filter(path => path.startsWith('office-fonts/')).sort()) officeFonts.update(path).update(await readFile(join(DIST, path)));
+const officeCache = 'docflow-office-' + officeStamp + '-' + officeFonts.digest('hex').slice(0, 8);
 const manifest = {
   version, coreCache: 'docflow-static-' + version, ocrCache,
   groups: {
@@ -52,6 +56,7 @@ const precache = ['./', ...cacheable.map((path) => `./${path}`), './offline-mani
 
 const source = `const CACHE_NAME = 'docflow-static-${version}';
 const OCR_CACHE = '${ocrCache}';
+const OFFICE_CACHE = '${officeCache}';
 const PRECACHE = ${JSON.stringify(precache)};
 
 self.addEventListener('install', (event) => {
@@ -65,6 +70,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(Promise.all([
     caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith('docflow-static-')).slice(0, -2).filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))),
+    caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith('docflow-office-') && key !== OFFICE_CACHE).map((key) => caches.delete(key)))),
     self.clients.claim()
   ]));
 });
@@ -108,6 +114,22 @@ async function matchStatic(request) {
   } catch { return undefined; }
 }
 
+// The Office converter shares memory between threads. Browsers allow that only for isolated pages and their workers.
+function isolated(response) {
+  if (!response || !response.ok || response.type === 'opaqueredirect') return response;
+  const headers = new Headers(response.headers);
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin'); headers.set('Cross-Origin-Embedder-Policy', 'require-corp'); headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+async function office(event) {
+  const cache = await caches.open(OFFICE_CACHE).catch(() => null), cached = await cache?.match(event.request, { ignoreVary: true }).catch(() => undefined);
+  if (cached) return cached;
+  const response = await fetch(event.request);
+  // The page reads the file while a copy is stored, so the progress stays visible.
+  if (response.ok && cache) event.waitUntil(cache.put(event.request, response.clone()).catch(() => {}));
+  return response;
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -123,7 +145,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       // Keep the running release shell until the guarded update activates.
       const installed = await matchStatic(new URL('./', self.registration.scope));
-      if (installed) return installed;
+      if (installed) return isolated(installed);
       try {
         const response = await fetch(request);
         if (response.ok) {
@@ -132,11 +154,17 @@ self.addEventListener('fetch', (event) => {
             await cache.put(request, response.clone());
           } catch { /* Cache eviction/quota is non-fatal online. */ }
         }
-        return response;
+        return isolated(response);
       } catch {
-        return (await matchStatic(request)) || (await matchStatic(new URL('./', self.registration.scope))) || (await matchStatic(new URL('./index.html', self.registration.scope))) || Response.error();
+        return isolated((await matchStatic(request)) || (await matchStatic(new URL('./', self.registration.scope))) || (await matchStatic(new URL('./index.html', self.registration.scope))) || Response.error());
       }
     })());
+    return;
+  }
+
+  const worker = request.destination === 'worker' || request.destination === 'sharedworker', scope = new URL(self.registration.scope).pathname;
+  if (url.pathname.startsWith(scope + 'office/') && !url.pathname.endsWith('/engine.json') || url.pathname.startsWith(scope + 'office-fonts/')) {
+    event.respondWith(office(event).then(response => worker ? isolated(response) : response));
     return;
   }
 
@@ -144,13 +172,13 @@ self.addEventListener('fetch', (event) => {
     const isOcr = url.pathname.startsWith(new URL('./ocr/', self.registration.scope).pathname);
     const cache = await caches.open(isOcr ? OCR_CACHE : CACHE_NAME).catch(() => null);
     const cached = isOcr ? await cache?.match(request, { ignoreVary: true }).catch(() => undefined) : await matchStatic(request);
-    if (cached && request.cache !== 'reload') return cached;
+    if (cached && request.cache !== 'reload') return worker ? isolated(cached) : cached;
     const response = await fetch(request);
     if (response.ok) {
       // A quota error must never turn a successful fetch into a broken tool.
       try { await cache?.put(request, response.clone()); } catch { /* Readiness reports missing assets. */ }
     }
-    return response;
+    return worker ? isolated(response) : response;
   })());
 });
 `;

@@ -75,6 +75,6 @@ export const icon=(name:string):string=>`<svg class="df2-svg" viewBox="0 0 24 24
 const byTool:Record<string,string>={
   organize:'organize','images-to-pdf':'create','edit-pdf':'edit','pdf-to-images':'export',merge:'combine',split:'split','remove-pages':'trash','extract-pages':'pages',rotate:'rotate',crop:'crop',
   compress:'compress',annotate:'note','sign-visual':'sign','page-numbers':'number',watermark:'stamp','metadata-edit':'tag',forms:'form','redact-secure':'redact','protect-pdf':'lock','unlock-pdf':'unlock',
-  'repair-pdf':'repair',ocr:'scan',compare:'compare','text-search':'search',metadata:'info',preview:'eye','extract-images':'image',workflow:'steps',batch:'stack','office-to-pdf':'file'
+  'repair-pdf':'repair',ocr:'scan',compare:'compare','text-search':'search',metadata:'info',preview:'eye','extract-images':'image',workflow:'steps',batch:'stack','office-to-pdf':'file','office-pdf':'create'
 };
 export const toolIcon=(id:string):string=>icon(byTool[id]??'file');

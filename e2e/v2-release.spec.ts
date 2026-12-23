@@ -7,7 +7,7 @@ const base = '/zubaer-ahmed-PDF-TEST/';
 const publicToolIds = [
   'annotate', 'batch', 'compare', 'compress', 'crop', 'edit-pdf', 'extract-images',
   'extract-pages', 'forms', 'images-to-pdf', 'merge', 'metadata', 'metadata-edit',
-  'ocr', 'organize', 'page-numbers', 'pdf-to-images', 'preview', 'protect-pdf',
+  'ocr', 'office-pdf', 'organize', 'page-numbers', 'pdf-to-images', 'preview', 'protect-pdf',
   'redact-secure', 'remove-pages', 'repair-pdf', 'rotate', 'sign-visual', 'split',
   'text-search', 'unlock-pdf', 'watermark', 'workflow',
 ];

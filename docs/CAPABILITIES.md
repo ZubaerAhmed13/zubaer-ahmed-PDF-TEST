@@ -34,7 +34,7 @@ Current release: 2.0.0, 29 tool IDs; the original 28 stable IDs are retained. Te
 | Workflow builder (`workflow`) | [Browser coverage](../e2e/workflow-builder.spec.ts) | 1–8 steps, 20 files, 50 MiB/file, 150 MiB total; presets local. |
 | Batch process PDFs (`batch`) | [Browser coverage](../e2e/batch-workspace.spec.ts) | Sequential queue; quality follows selected operation. |
 
-All workspaces also pass through [registry loading/error checks](../e2e/r0-baseline.spec.ts). Existing-text replacement, certificate signing, Office conversion, PDF/A and PDF/UA are not advertised as implemented. [R0 release record](R0_RELEASE.md).
+All workspaces also pass through [registry loading/error checks](../e2e/r0-baseline.spec.ts). Existing-text replacement, certificate signing and PDF/UA are not advertised as implemented. Word, Excel and PowerPoint to PDF, with PDF/A-2b, is covered by [its own tests](../e2e/v2-office-pdf.spec.ts). [R0 release record](R0_RELEASE.md).
 
 ## Offline and mobile readiness
 

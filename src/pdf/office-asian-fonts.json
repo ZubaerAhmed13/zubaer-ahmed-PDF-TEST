@@ -1,0 +1,9 @@
+{
+  "ms": {"ascent": 0.8594, "descent": 0.1406, "names": ["MS Mincho", "MS Gothic", "MS PMincho", "MS PGothic", "MS UI Gothic", "ＭＳ 明朝", "ＭＳ ゴシック", "ＭＳ Ｐ明朝", "ＭＳ Ｐゴシック", "SimHei", "黑体", "FangSong", "FangSong_GB2312", "仿宋", "仿宋_GB2312", "KaiTi", "KaiTi_GB2312", "楷体", "楷体_GB2312", "DFKai-SB", "標楷體", "方正小标宋简体", "HGMaruGothicMPRO", "HG丸ｺﾞｼｯｸM-PRO", "HGSoeiKakugothicUB", "HG正楷書体-PRO"]},
+  "sun": {"ascent": 0.9882, "descent": 0.1524, "names": ["SimSun", "NSimSun", "宋体", "新宋体", "PMingLiU", "MingLiU", "新細明體", "細明體"]},
+  "yahei": {"ascent": 1.0581, "descent": 0.2617, "names": ["Microsoft YaHei", "Microsoft YaHei UI", "微软雅黑", "Microsoft JhengHei", "Microsoft JhengHei UI", "微軟正黑體", "DengXian", "等线", "等线 Light", "Noto Sans CJK SC", "Noto Sans CJK JP", "Noto Sans CJK TC"]},
+  "malgun": {"ascent": 1.0884, "descent": 0.2417, "names": ["Malgun Gothic", "Malgun Gothic Semilight", "맑은 고딕", "Noto Sans CJK KR"], "korean": true},
+  "yu": {"ascent": 0.9951, "descent": 0.292, "names": ["Yu Mincho", "Yu Mincho Light", "游明朝", "游明朝 Light", "Yu Gothic", "Yu Gothic Light", "Yu Gothic Medium", "游ゴシック", "游ゴシック Light", "游ゴシック Medium", "Yu Gothic UI"]},
+  "meiryo": {"ascent": 1.0601, "descent": 0.4399, "names": ["Meiryo", "メイリオ", "Meiryo UI"]},
+  "batang": {"ascent": 0.8584, "descent": 0.1416, "korean": true, "names": ["Batang", "바탕", "BatangChe", "Gungsuh", "궁서", "Gulim", "굴림", "GulimChe", "Dotum", "돋움", "DotumChe", "New Gulim", "바탕체", "굴림체", "돋움체"]}
+}

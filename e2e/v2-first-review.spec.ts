@@ -20,11 +20,10 @@ test('home page has no leftover preview wording',async({page})=>{
 test('everyday words find the right tool on the home page and in the search window',async({page})=>{
   await page.goto(base);const search=page.locator('[data-tool-search]'),first=page.locator('.df2-toolcard').first();
   for(const [words,name] of [['make pdf smaller','Compress PDF'],['reduce size','Compress PDF'],['fillable','PDF forms']] as const){await search.fill(words);await expect(first).toContainText(name);}
-  // Builds with the processing server offer Office to PDF; the public build says the conversion is not available.
-  await search.fill('');const all=await page.locator('.df2-toolcard').count(),office=all>29;
-  await search.fill('word');
-  if(office)await expect(first).toContainText('Office to PDF');
-  else{await expect(first).toContainText('Export PDF');await search.fill('word to pdf');await expect(page.locator('[data-no-tools]')).toBeVisible();await expect(page.locator('[data-no-tools]')).toContainText('not available yet');}
+  // Both directions between PDF and Office are found by the name of the Office program.
+  await search.fill('');const all=await page.locator('.df2-toolcard').count();
+  await search.fill('word');await expect(first).toContainText('Word, Excel & PowerPoint to PDF');await expect(page.locator('.df2-toolcard').filter({hasText:'Export PDF'})).toHaveCount(1);
+  await search.fill('pdf to word');await expect(first).toContainText('Export PDF');await search.fill('qqqq');await expect(page.locator('[data-no-tools]')).toBeVisible();
   await search.fill('');await expect(page.locator('.df2-toolcard')).toHaveCount(all);await expect(page.locator('[data-no-tools]')).toBeHidden();
   await page.getByRole('button',{name:'Search PDF tools'}).click();await page.getByLabel('Find PDF tools').fill('make it smaller');await expect(page.locator('.df2-search-results button').first()).toContainText('Compress PDF');
 });
