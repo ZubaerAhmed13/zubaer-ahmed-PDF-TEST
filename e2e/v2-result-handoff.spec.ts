@@ -204,12 +204,13 @@ test('keeps the output downloadable after a rejected or cancelled handoff', asyn
   await page.evaluate(()=>{(window as unknown as {holdHandoff:boolean}).holdHandoff=true;});
   await page.getByRole('button', { name: 'Open selected PDF' }).click();
   await page.waitForFunction(()=>(window as unknown as {handoffHeld?:boolean}).handoffHeld===true);
-  let confirmText='';
-  page.once('dialog',async dialog=>{confirmText=dialog.message();await dialog.dismiss();});
-  await page.locator('.df2-result .df2-crumbs').getByRole('link', { name: 'All tools' }).click();
+  // Leaving stops the check. The result waits in its tab.
+  await page.getByRole('link', { name: 'DocFlow home' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome to DocFlow' })).toBeVisible();
+  await page.getByRole('group', { name: 'Open documents' }).getByRole('button').first().click();
   await expect(page).toHaveURL(/#\/tools\/rotate\/result$/);
+  await page.getByText('Use PDF in another tool', { exact: true }).click();
   await expect(page.getByRole('button', { name: 'Open selected PDF' })).toBeEnabled();
-  expect(confirmText).toContain('Leave this document?');
 
   const downloading = page.waitForEvent('download');
   await page.locator('.df2-output').click();

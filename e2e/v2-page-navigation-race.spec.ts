@@ -28,7 +28,7 @@ test('rapid page changes render the last selected page at its own size',async({p
   await expect.poll(()=>page.locator('[data-page-canvas]').evaluate((element)=>{
     const canvas=element as HTMLCanvasElement;
     const stage=document.querySelector<HTMLElement>('.df2-page-stage')!;
-    return Math.abs(parseFloat(canvas.style.width)-(Math.max(100,stage.clientWidth-32)));
+    return Math.abs(parseFloat(canvas.style.width)-(Math.max(100,stage.clientWidth-parseFloat(getComputedStyle(stage).paddingLeft)-parseFloat(getComputedStyle(stage).paddingRight))));
   })).toBeLessThanOrEqual(2);
   const first=await page.locator('[data-page-canvas]').evaluate(el=>({
     width:parseFloat((el as HTMLCanvasElement).style.width),
@@ -51,6 +51,6 @@ test('rapid page changes render the last selected page at its own size',async({p
   await expect.poll(()=>page.locator('[data-page-canvas]').evaluate((element)=>{
     const canvas=element as HTMLCanvasElement;
     const stage=document.querySelector<HTMLElement>('.df2-page-stage')!;
-    return Math.abs(parseFloat(canvas.style.width)-(Math.max(100,stage.clientWidth-32)));
+    return Math.abs(parseFloat(canvas.style.width)-(Math.max(100,stage.clientWidth-parseFloat(getComputedStyle(stage).paddingLeft)-parseFloat(getComputedStyle(stage).paddingRight))));
   })).toBeLessThanOrEqual(2);
 });

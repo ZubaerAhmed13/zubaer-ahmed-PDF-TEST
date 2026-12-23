@@ -191,7 +191,7 @@ canvas[data-blank]{width:88px!important;height:120px!important;background:#fff;b
   .df2-searchbox input{font-size:16px;min-height:46px}
   .df2-filters{padding:0 var(--ph-side) 6px;margin:0;gap:8px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
   .df2-filters button{flex:0 0 auto;min-height:40px;padding:6px 15px;font-size:14px;border-radius:20px}
-  .df2-quick-access{padding:0 var(--ph-side)}.df2-quick-access h3{margin:10px 0 0;font-size:13px}.df2-quick-tools{margin-top:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.df2-quick-tools a{flex:0 0 auto;min-height:44px}
+  .df2-quick-access{padding:0 var(--ph-side)}.df2-quick-access :is(h2,h3){margin:10px 0 0;font-size:13px}.df2-quick-tools{margin-top:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.df2-quick-tools a{flex:0 0 auto;min-height:44px}
   .df2-toolgrid{display:block}
   .df2-toolcard,.df2-toolcard:hover{display:flex;align-items:center;border:0;border-bottom:1px solid #eef0f5;border-radius:0;box-shadow:none;background:transparent;transform:none}
   .df2-toolcard>a{flex:1;min-width:0;min-height:68px!important;display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:14px;align-content:center;padding:10px 0 10px var(--ph-side);border:0;border-radius:0;background:transparent;box-shadow:none}

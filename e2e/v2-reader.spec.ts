@@ -26,8 +26,8 @@ test('page entry navigates rotated pages and rejects an out-of-range number with
   await open(page);const input=page.getByRole('spinbutton',{name:'Page number',exact:true});await input.fill('2');await input.press('Enter');
   await expect(page.locator('[data-reader-layer]')).toContainText('Reader page 2');await expect(page.locator('[data-reader-layer]')).not.toContainText('Reader page 1');
   const layer=await page.locator('[data-reader-layer]').boundingBox(),canvas=await page.locator('[data-page-canvas]').boundingBox();expect(Math.abs(layer!.width-canvas!.width)).toBeLessThan(2);expect(Math.abs(layer!.height-canvas!.height)).toBeLessThan(2);
-  await input.fill('9');await page.getByRole('button',{name:'Go to page',exact:true}).click();await expect(page.locator('[data-reader-status]')).toContainText('1–3');await expect(page.locator('[data-page-label]')).toContainText('Page 2 / 3');
-  await input.fill('3');await page.getByRole('button',{name:'Go to page',exact:true}).click();await expect(page.locator('[data-reader-layer]')).toContainText('Reader page 3');
+  await input.fill('9');await input.press('Enter');await expect(page.locator('.ph-toast')).toContainText('1–3');await expect(page.locator('[data-page-label]')).toContainText('Page 2 / 3');
+  await input.fill('3');await input.press('Enter');await expect(page.locator('[data-reader-layer]')).toContainText('Reader page 3');
 });
 test('reader downloads the exact original and restores text selection after browser Back',async({page})=>{
   const source=await open(page);await page.getByRole('button',{name:'Download original',exact:true}).click();await expect(page.locator('.df2-result')).toBeVisible();

@@ -24,6 +24,7 @@ Earlier releases: [A1.1 native highlights](docs/A1_1_RELEASE.md), [R7 product fi
 - Reading with search, bookmarks, links, comments list, text selection, night mode and printing.
 - Comments saved as standard PDF annotations (highlight, underline, strike out, drawing, lines, shapes, notes, stamps), and Fill & Sign with marks, date and drawn, typed or photographed signatures.
 - Numbering with position and Bates numbers, text/image watermarks, password protection with permissions.
+- On a computer, the layout follows current desktop PDF programs: document tabs that keep unsaved changes, a tool panel on the left, a small toolbar on the page, side panels with comments, bookmarks and pages, a menu, and keyboard shortcuts.
 - Create PDF from photos, images, and Word, Excel, PowerPoint and OpenDocument files, converted on the device by LibreOffice (WebAssembly); the other PDF tools open these files directly too.
 - Export PDF as Word, Excel, PowerPoint, images or text; decoded embedded-image extraction.
 - Supported visual AcroForm editing and flattening.

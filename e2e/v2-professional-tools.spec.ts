@@ -55,7 +55,7 @@ test('the viewer finds text, opens links, and marks selected text',async({page})
   await page.keyboard.press('Control+f');await page.getByRole('searchbox',{name:'Find in this document'}).fill('GARDEN');await expect(page.locator('[data-find-count]')).toHaveText('1 of 6');
   for(let i=0;i<4;i++)await page.getByRole('button',{name:'Next match'}).click();await expect(page.locator('[data-find-count]')).toHaveText('5 of 6');await expect(page.locator('[data-page-label]')).toHaveText('Page 3 / 3');await expect(page.locator('[data-find-hit=current]')).toBeInViewport();
   await page.getByRole('searchbox',{name:'Find in this document'}).fill('nowhere');await expect(page.locator('[data-find-count]')).toHaveText('No matches');await page.keyboard.press('Escape');
-  await page.getByRole('spinbutton',{name:'Page number',exact:true}).fill('1');await page.getByRole('button',{name:'Go to page',exact:true}).click();await expect(page.locator('[data-page-label]')).toHaveText('Page 1 / 3');
+  await page.getByRole('spinbutton',{name:'Page number',exact:true}).fill('1');await page.keyboard.press('Enter');await expect(page.locator('[data-page-label]')).toHaveText('Page 1 / 3');
   const line=page.locator('[data-page-text="1"] span').filter({hasText:'Please keep'});await expect(line).toBeInViewport();
   // The page scrolls smoothly, so its final place has to be reached first.
   let place=-1;await expect.poll(async()=>{const now=Math.round((await line.boundingBox())!.y),same=now===place;place=now;return same;},{intervals:[250]}).toBe(true);

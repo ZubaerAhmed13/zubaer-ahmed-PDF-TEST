@@ -39,7 +39,7 @@ async function openResultIn(page: Page, toolId: string): Promise<void> {
 test('release identifies its exact build, registers its scoped worker and exposes every public tool route', async ({ page }) => {
   test.setTimeout(90_000);
   await page.goto(base);
-  await expect(page.getByRole('heading', { name: /Every document/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Welcome to DocFlow/ })).toBeVisible();
   const expectedBuild = process.env.DOCFLOW_EXPECTED_BUILD || process.env.GITHUB_SHA;
   const expectedVersion = JSON.parse(await readFile('package.json', 'utf8')).version;
   await expect.poll(async () => {

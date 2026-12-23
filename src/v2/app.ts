@@ -49,6 +49,7 @@ import {addFileSharing} from '../app/fileShare';
 import {mountExportPdfReview} from './pdfReview';
 import {RecentFiles} from './recentFiles';
 import {fileSize,isEditor,mountObjectControls,opensSettings,phoneBar,phoneHome,phoneLayout,phoneTab,phoneTitle,recentRows,savesFromTop,tabsMarkup,viewerButtons,workBarActions,workToolbar} from './phoneApp';
+import {askChanges,desktopHome,DESKTOP_QUERY,documentTabs,dragToolbar,infoPanel,isDesktop,openKeys,quickToolbar,readPanel,setRecentGrid,setToolPanel,sideBar,toolList,toolPanelOpen,writePanel,type SidePanel} from './desktopShell';
 import {askPage,clearToast,isPhone,openSheet,PHONE_QUERY,pickFiles,toast,type SheetItem} from './phoneSheet';
 import type {OfficeFormat} from '../pdf/officeExport';
 import {findIn,ViewerTools,type TextMark} from './viewerTools';
@@ -80,7 +81,9 @@ type WorkspaceRevision={id:string;stage:'work'|'result';size:number;state:{
   pipelineDraft:ReturnType<typeof createPipelineDraft>;pipelineKind:string|null;pipelineReport:PipelineReport|null;
   selected:Set<number>;currentPage:number;activeFile:number;zoom:number;fitMode:'width'|'page';
 }};
-type WorkspaceTransition={kind:'open';toolId:string;files:File[]}|{kind:'handoff';handoff:ResultHandoff}|{kind:'revision';direction:RevisionDirection;revision:WorkspaceRevision};
+/** An open document. While another one is in front, its whole workspace waits here, with unsaved changes. */
+type Tab={id:number;name:string;tool:string;dirty:boolean;parked:WorkspaceRevision|null;revisions:WorkspaceHistory<WorkspaceRevision>};
+type WorkspaceTransition={kind:'tab';tab:Tab}|{kind:'open';toolId:string;files:File[]}|{kind:'handoff';handoff:ResultHandoff}|{kind:'revision';direction:RevisionDirection;revision:WorkspaceRevision};
 const clearsHistory=(id:string):boolean=>id==='redact-secure'||id==='protect-pdf';
 const visualPageTools=new Set(['split','remove-pages','extract-pages']);
 const route=():Route=>{
@@ -218,7 +221,11 @@ class DocFlowV2 {
   private disposeReview:(()=>void)|null=null;
   private processingGeneration=0;
   private handoffCheck:AbortController|null=null;
-  private readonly revisions=new WorkspaceHistory<WorkspaceRevision>();
+  private revisions=new WorkspaceHistory<WorkspaceRevision>();
+  private tabs:Tab[]=[];
+  private activeTab=0;
+  private lastTab=0;
+  private pendingTool:EditObject['kind']|null=null;
   private renderId=0;
   private pageNavigationGeneration=0;
   private currentPage=1;
@@ -259,7 +266,7 @@ class DocFlowV2 {
   private signing:'signature'|'initials'='signature';
 
   constructor(private readonly root:HTMLDivElement){
-    configureWorkProtection(()=>({busy:this.busy||this.nativePreviewBusy||this.editor?.nativeBusy===true||this.serverProcessing?.held===true||this.handoffCheck!==null,hasWork:this.hasWork()}),()=>{++this.processingGeneration;this.cancel();this.serverProcessing?.dispose();this.serverProcessing=null;this.files=[];this.recents.clear();this.viewerFile=null;this.revisions.clear();this.resetDraft();void this.freePreview();});
+    configureWorkProtection(()=>({busy:this.busy||this.nativePreviewBusy||this.editor?.nativeBusy===true||this.serverProcessing?.held===true||this.handoffCheck!==null,hasWork:this.hasWork()||this.tabs.some(tab=>tab.parked)}),()=>{this.tabs=[];this.activeTab=0;++this.processingGeneration;this.cancel();this.serverProcessing?.dispose();this.serverProcessing=null;this.files=[];this.recents.clear();this.viewerFile=null;this.revisions.clear();this.resetDraft();void this.freePreview();});
     window.addEventListener('hashchange',()=>void this.navigate());
     // A click can land on the page after placing, moving or resizing an item, so remember where the press began.
     this.root.addEventListener('pointerdown',event=>{this.pressedPage=event.target instanceof Element&&event.target.matches('[data-page-canvas],.df2-canvas-paper,.df2-page-stage');},true);
@@ -273,8 +280,9 @@ class DocFlowV2 {
       this.recentTools=readRecentTools();
       this.updateQuickAccess();
     });
-    window.addEventListener('beforeunload',event=>{if(this.hasWork()){event.preventDefault();event.returnValue='';}});
+    window.addEventListener('beforeunload',event=>{if(this.hasWork()||this.tabs.some(tab=>tab.dirty)){event.preventDefault();event.returnValue='';}});
     window.addEventListener('keydown',event=>{
+      if(isDesktop()&&this.desktopKey(event))return;
       if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){
         event.preventDefault();
         this.openSearch();
@@ -284,6 +292,14 @@ class DocFlowV2 {
     });
     // Turning the phone or crossing the phone width lays the open document out again.
     matchMedia(PHONE_QUERY).addEventListener('change',()=>{if(this.stage==='work'&&this.files.length&&!this.busy&&!this.serverProcessing?.held){this.captureOptions();this.workspace();}});
+    matchMedia(DESKTOP_QUERY).addEventListener('change',()=>{if(!this.tool)this.home();else if(isPhone())return;else if(this.stage==='work'&&this.files.length&&!this.busy&&!this.serverProcessing?.held){this.captureOptions();this.workspace();}});
+    // Documents can be dropped anywhere on the window, not only on the upload area.
+    window.addEventListener('dragover',event=>{if(event.dataTransfer?.types.includes('Files')){event.preventDefault();this.root.querySelector('[data-dt-drop]')?.toggleAttribute('data-over',true);}});
+    window.addEventListener('dragleave',event=>{if(!event.relatedTarget)this.root.querySelector('[data-dt-drop]')?.removeAttribute('data-over');});
+    window.addEventListener('drop',event=>{
+      if(event.defaultPrevented||!event.dataTransfer?.files.length)return;event.preventDefault();this.root.querySelector('[data-dt-drop]')?.removeAttribute('data-over');
+      if(!this.busy&&(!this.tool||this.stage==='work'&&this.tool.id==='preview'))void this.openAny([...event.dataTransfer.files]);
+    });
     // iPhone keyboards cover the page instead of resizing it, so the work area follows the visible part.
     const viewport=window.visualViewport,follow=()=>{
       const work=this.root.querySelector<HTMLElement>('.df2-work');if(!work||!viewport)return;
@@ -313,13 +329,14 @@ class DocFlowV2 {
   private header():string {
     return `<a class="df2-skip" href="#df2-main">Skip to content</a>
       <header class="df2-header">
-        <div class="df2-header-inside">
+        <div class="df2-header-inside">${isDesktop()?`<button type="button" class="dt-menu" data-dt-menu aria-haspopup="dialog">${icon('menu')}<span>Menu</span></button>`:''}
           <a class="df2-brand" href="#/" aria-label="DocFlow home">
             <span class="df2-brand-logo" aria-hidden="true"><i></i><b></b><em></em></span>
             <span>docflow<span class="df2-brand-period">.</span></span>
           </a>
+          ${isDesktop()?documentTabs(this.tabs,this.activeTab)+`<button type="button" class="dt-create" data-ph-create aria-haspopup="dialog">${icon('plus')}<span>Create</span></button>`:''}
           <nav class="df2-nav" aria-label="Main navigation">
-            <a href="#/"><span>All tools</span></a>${mainTools.map(id=>`<a href="${base+id}">${esc(getTool(id)!.name)}</a>`).join('')}
+            <a href="${isDesktop()?'#/all-tools':'#/'}" ${isDesktop()&&(this.tool?.id==='preview'||!this.tool&&phoneTab()==='tools')?'aria-current="page"':''}><span>All tools</span></a>${mainTools.map(id=>`<a href="${base+id}" ${this.tool?.id===id?'aria-current="page"':''}>${esc(getTool(id)!.name)}</a>`).join('')}
           </nav>
           <span class="df2-version">VERSION 2.0</span>
           <button class="df2-iconbutton" data-open-offline aria-label="Offline and storage" title="Offline &amp; storage">${icon('offline')}</button>
@@ -343,7 +360,7 @@ class DocFlowV2 {
     const groups=[['Favorites',[...getFavorites()]],['Recent tools',this.recentTools]] as const;
     return groups.map(([label,ids])=>{
       const links=ids.filter(id=>preferenceToolIds.has(id)).map(id=>`<a href="${base+id}">${esc(getTool(id)!.name)}</a>`);
-      return links.length?`<nav aria-label="${label}"><h3>${label}</h3><div class="df2-quick-tools">${links.join('')}</div></nav>`:'';
+      return links.length?`<nav aria-label="${label}"><${this.heading}>${label}</${this.heading}><div class="df2-quick-tools">${links.join('')}</div></nav>`:'';
     }).join('');
   }
   private updateQuickAccess():void {
@@ -360,11 +377,20 @@ class DocFlowV2 {
     this.recentTools=recentTools;
     try { localStorage.setItem(recentToolsKey,JSON.stringify(recentTools)); } catch { /* Keep preferences in memory when storage is denied. */ }
   }
+  /** The page of all tools starts its own outline; on the start page the tools belong to a section. */
+  private get heading():string{return isDesktop()&&phoneTab()==='tools'?'h2':'h3';}
+  /** The full list is easier to read under headings; search results stay in order of relevance. */
+  private cards(tools:readonly V2Tool[]):string{
+    if(!isDesktop()||this.search.trim()||this.filter!=='all')return tools.map(tool=>this.card(tool)).join('');
+    const main=tools.filter(tool=>mainTools.includes(tool.id)),rest=tools.filter(tool=>!mainTools.includes(tool.id)),part=(title:string,list:readonly V2Tool[])=>list.length?`<${this.heading} class="dt-group">${esc(title)}</${this.heading}>`+list.map(tool=>this.card(tool)).join(''):'';
+    return part('Main tools',main)+groups.filter(group=>group.id!=='all').map(group=>part(group.label,rest.filter(tool=>tool.category===group.id))).join('');
+  }
   private matchingTools(){return findTools(v2Tools.filter(tool=>this.filter==='all'||this.filter===tool.category),this.search);}
   private home():void {
     const matches=this.matchingTools();
     const tab=phoneTab();
-    this.root.innerHTML=this.header()+`<main id="df2-main" class="df2-home" data-tab="${tab}">${phoneHome(this.recents.list,tab)}
+    const desktop=isDesktop();
+    this.root.innerHTML=this.header()+`<main id="df2-main" class="df2-home" data-tab="${tab}">${desktop?desktopHome(this.recents.list,tab==='tools',[...getFavorites()].filter(id=>preferenceToolIds.has(id))):''}${desktop?'':phoneHome(this.recents.list,tab)}
       <section class="df2-hero"><div class="df2-hero-copy">
         <div class="df2-overline"><span class="df2-pulse"></span> THE PDF WORKSPACE, REIMAGINED</div>
         <h1>Every document.<br><em>Handled beautifully.</em></h1>
@@ -382,13 +408,13 @@ class DocFlowV2 {
         </div><div class="df2-floating df2-floating-one">✓ &nbsp;Ready to export</div>
         <div class="df2-floating df2-floating-two"><b>⇄</b> &nbsp;Combine files</div>
       </div></section>
-      <section class="df2-browse" id="df2-catalog" aria-labelledby="df2-browse-title">
+      <section class="df2-browse" id="df2-catalog" aria-labelledby="df2-browse-title">${desktop&&tab==='tools'?'<div class="dt-tools-head"><h1>All tools</h1><a class="dt-pill" href="#/">Close</a></div>':''}
         <div class="df2-section-intro"><div><p class="df2-overline">YOUR TOOLKIT</p><h2 id="df2-browse-title"><span class="df2-wide-only">What do you need to do?</span><span class="ph-only">Tools</span></h2></div><button type="button" class="df2-btn df2-btn-outline" data-open-cloud>Cloud sync</button></div>
-        <div class="df2-searchbox"><span aria-hidden="true">${icon('search')}</span><input type="search" data-tool-search value="${esc(this.search)}" placeholder="Search tools — merge, sign, compress, convert…" aria-label="Search PDF tools"><span class="df2-search-hint">⌘ K</span></div>
+        <div class="df2-searchbox"><span aria-hidden="true">${icon('search')}</span><input type="search" data-tool-search value="${esc(this.search)}" placeholder="Search tools — merge, sign, compress, convert…" aria-label="Search PDF tools"><span class="df2-search-hint">${/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl'} K</span></div>
         <div class="df2-quick-access" data-quick-access>${this.quickAccess()}</div>
         <div class="df2-filters" role="group" aria-label="Tool categories">${groups.map(group=>`<button type="button" data-category="${group.id}" aria-pressed="${String(this.filter===group.id)}">${esc(group.label)}</button>`).join('')}</div>
         <div class="df2-catalog-status" aria-live="polite">${matches.length} ${matches.length===1?'tool':'tools'}</div>
-        <div class="df2-toolgrid">${matches.map(t=>this.card(t)).join('')}</div>
+        <div class="df2-toolgrid">${this.cards(matches)}</div>
         <p class="df2-empty" data-no-tools ${matches.length?'hidden':''}>${esc(noToolMessage)}</p>
       </section>
       <section class="df2-principles"><span>01 <b>Choose a tool</b></span><i></i><span>02 <b>Work with your document</b></span><i></i><span>03 <b>Download the result</b></span></section>
@@ -401,7 +427,10 @@ class DocFlowV2 {
   }
   /** On phones, leaving a document that was only read must not raise a warning: it stays under Recent. */
   private get nothingToLose():boolean {
-    if(!isPhone())return false;
+    return isPhone()&&this.untouched;
+  }
+  /** Nothing would be lost by closing: the document was only read, or its result is already kept under Recent. */
+  private get untouched():boolean {
     if(this.stage==='result'&&this.result)return this.resultSaved||this.result.outputs.every(output=>output.type==='application/pdf');
     return this.files.length<2&&this.files.every(file=>this.recents.has(file))&&!this.editor?.changed&&!this.editorDraft.history.canUndo&&!Object.keys(this.editorDraft.native.pending).length
       &&!this.organizerDraft.history.length&&!this.redactionDraft.marks.length&&!this.formDraft.modified.size&&!this.formDraft.builder.fields.length&&!(this.signaturePad?.getData()||this.signatureInk)&&!this.photoCorrections.size;
@@ -410,6 +439,7 @@ class DocFlowV2 {
     const tool=getTool(toolId);if(!tool||!files.length)return;
     try{validateToolFiles(tool,files);}catch(error){toast(error instanceof Error?error.message:'These files cannot be opened here.');return;}
     if(this.busy||this.serverProcessing?.held){toast('Finish or cancel the current operation first.');return;}
+    const waiting=files.length===1?this.tabs.find(tab=>tab.parked&&tab.tool===toolId&&tab.parked.state.files.length===1&&tab.parked.state.files[0]===files[0]):undefined;if(waiting){await this.showTab(waiting.id);return;}
     const hash=base+toolId+'/work',same=this.stage==='work'&&files.length===1&&this.files.length===1&&files[0]===this.files[0];
     this.nextPage=same?this.currentPage:1;if(!isEditor(toolId))this.pendingMarks=[];
     if(replace||location.hash===hash)history.replaceState(null,'',hash);else history.pushState(null,'',hash);
@@ -426,11 +456,16 @@ class DocFlowV2 {
       &&handoff.toolId===next.id&&next.stage==='work'?handoff.file:null;
     const restoring=transition?.kind==='revision'&&transition.revision.id===next.id
       &&transition.revision.stage===next.stage&&this.revisions.peek(transition.direction)===transition.revision?transition:null;
+    let tab=transition?.kind==='tab'&&transition.tab.parked?.id===next.id&&transition.tab.parked.stage===next.stage?transition.tab:null;
+    // The browser's Back button returns to a document that waits in its tab.
+    if(!transition&&isDesktop()&&next.id&&next.stage!=='upload'&&(next.id!==this.tool?.id||!this.files.length))tab=[...this.tabs].reverse().find(item=>item.parked?.id===next.id&&item.parked.stage===next.stage)??null;
     let opened=transition?.kind==='open'&&transition.toolId===next.id&&next.stage==='work'?transition.files:null;
     // The phone's own Back button returns from a tool to the document it was opened from.
     if(!transition&&next.id==='preview'&&next.stage==='work'&&this.tool?.id!=='preview'&&this.viewerFile)opened=[this.viewerFile];
-    if(transition&&!carried&&!restoring&&!opened){history.replaceState(null,'',this.lastRouteHash);return;}
-    if(!carried&&!restoring&&(opened||next.id!==(this.tool?.id??null))&&this.hasWork()&&!this.nothingToLose&&!(this.tool?.id==='preview'&&this.stage==='work'&&opened?.length===1&&opened[0]===this.files[0])&&!window.confirm('Leave this document? Your current files, edits and revisions will be discarded.')){
+    if(transition&&!carried&&!restoring&&!opened&&!tab){history.replaceState(null,'',this.lastRouteHash);return;}
+    // On a computer the document stays open in its tab, so nothing is lost by going somewhere else.
+    const sameDocument=opened?.length===1&&this.files.length===1&&opened[0]===this.files[0],park=isDesktop()&&!carried&&!restoring&&!sameDocument&&(opened!==null||tab!==null||next.id!==(this.tool?.id??null))&&this.hasWork()&&!this.serverProcessing;
+    if(!park&&!carried&&!restoring&&!(isDesktop()&&sameDocument&&this.untouched)&&(opened||next.id!==(this.tool?.id??null))&&this.hasWork()&&!this.nothingToLose&&!(this.tool?.id==='preview'&&this.stage==='work'&&opened?.length===1&&opened[0]===this.files[0])&&!window.confirm('Leave this document? Your current files, edits and revisions will be discarded.')){
       history.replaceState(null,'',this.lastRouteHash);return;
     }
     if(this.serverProcessing?.held&&!this.serverResultReady){
@@ -451,6 +486,7 @@ class DocFlowV2 {
       this.cancel();this.busy=false;
     }
     const changedTool=next.id!==(this.tool?.id??null);
+    if(park)this.parkTab();
     this.organizer?.dispose();this.organizer=null;this.imagePreview?.dispose();this.imagePreview=null;
     this.scanReview?.dispose();this.scanReview=null;
     this.thumbnailRail?.dispose();this.thumbnailRail=null;this.editor?.dispose();this.editor=null;
@@ -465,6 +501,8 @@ class DocFlowV2 {
       const restored=this.revisions.move(restoring.direction,this.snapshotWorkspace())!;
       this.resetDraft();
       Object.assign(this,restored.state);
+    }else if(tab?.parked){
+      this.resetDraft();Object.assign(this,tab.parked.state);this.revisions=tab.revisions;tab.parked=null;this.activeTab=tab.id;
     }else if(changedTool||opened){
       if(carried&&!clearsHistory(this.tool!.id))this.revisions.remember(this.snapshotWorkspace());
       else this.revisions.clear();
@@ -478,6 +516,7 @@ class DocFlowV2 {
     }
     this.tool=next.id?getTool(next.id)??null:null;
     this.stage=next.stage;
+    if(!this.files.length&&!this.result&&this.activeTab){this.tabs=this.tabs.filter(item=>item.id!==this.activeTab);this.activeTab=0;}
     if(!this.tool){this.lastRouteHash=location.hash||'#/';this.home();if(isPhone())window.scrollTo(0,0);return;}
     if(this.tool.readiness!=='active'){this.lastRouteHash=location.hash||'#/';this.unavailable();return;}
     if(changedTool)this.setRecentTools([this.tool.id,...this.recentTools.filter(id=>id!==this.tool!.id)].slice(0,6));
@@ -489,8 +528,54 @@ class DocFlowV2 {
     if(this.stage==='upload')this.upload();
     else if(this.stage==='work')this.workspace();
     else this.results();
-    if(carried||restoring)window.scrollTo(0,0);
+    if(carried||restoring||tab)window.scrollTo(0,0);
     const heading=[...this.root.querySelectorAll<HTMLElement>('h1')].find(node=>node.getClientRects().length);if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+  }
+  // ---- Tabs ----
+  private parkTab():void{
+    this.keepTab();const tab=this.tabs.find(item=>item.id===this.activeTab);if(!tab)return;
+    tab.dirty=!this.untouched;tab.parked=this.snapshotWorkspace();tab.revisions=this.revisions;this.revisions=new WorkspaceHistory<WorkspaceRevision>();this.activeTab=0;
+  }
+  /** Gives the document in front its tab, and keeps the name up to date. */
+  private keepTab():void{
+    if(!isDesktop()||!this.tool)return;
+    let tab=this.tabs.find(item=>item.id===this.activeTab);
+    if(!tab){tab={id:++this.lastTab,name:'',tool:'',dirty:false,parked:null,revisions:this.revisions};this.tabs.push(tab);this.activeTab=tab.id;}
+    const file=this.files[0],result=this.stage==='result'?this.result?.outputs[0]?.name:undefined;
+    tab.name=result??(this.files.length>1?`${file?.name??this.tool.name} + ${this.files.length-1}`:file?.name??this.tool.name);tab.tool=this.tool.id;tab.dirty=false;
+  }
+  private async showTab(id:number):Promise<void>{
+    const tab=this.tabs.find(item=>item.id===id);if(!tab?.parked)return;
+    if(this.busy||this.serverProcessing?.held){toast('Finish or cancel the current operation first.');return;}
+    history.pushState(null,'',base+tab.parked.id+'/'+tab.parked.stage);await this.navigate({kind:'tab',tab});
+  }
+  private async closeTab(id:number):Promise<void>{
+    const at=this.tabs.findIndex(item=>item.id===id),tab=this.tabs[at];if(!tab)return;
+    if(id!==this.activeTab){if(tab.dirty&&!window.confirm('Close '+tab.name+'? Its unsaved changes will be lost.'))return;this.tabs.splice(at,1);this.root.querySelector(`[data-dt-close="${id}"]`)?.closest('.dt-tab')?.remove();return;}
+    if(this.busy||this.serverProcessing?.held){toast('Finish or cancel the current operation first.');return;}
+    if(!this.untouched&&!window.confirm('Close '+tab.name+'? Its unsaved changes will be lost.'))return;
+    this.files=[];this.result=null;this.revisions.clear();this.resetDraft();this.tabs.splice(at,1);this.activeTab=0;
+    const next=this.tabs[at]??this.tabs[at-1];if(next)await this.showTab(next.id);else if(location.hash==='#/'||!location.hash)await this.navigate();else location.hash='#/';
+  }
+  /** Opens the document in front with another tool. Changes can be applied first. */
+  private async switchTool(id:string):Promise<void>{
+    const tool=getTool(id);if(!tool)return;
+    if(this.busy||this.serverProcessing?.held||this.nativePreviewBusy){toast('Finish or cancel the current operation first.');return;}
+    const fits=tool.accepts.split(',').includes('application/pdf'),output=():File|null=>{const [first,...more]=this.result?.outputs??[];return first&&!more.length&&first.type==='application/pdf'?new File([first.buffer],first.name,{type:first.type}):null;};
+    const carry=async():Promise<boolean>=>{
+      const result=this.result,file=output();if(!result||!file||clearsHistory(this.tool!.id)&&!['preview','unlock-pdf'].includes(id))return false;
+      history.pushState(null,'',base+id+'/work');await this.navigate({kind:'handoff',handoff:{result,toolId:id,file}});return true;
+    };
+    if(fits&&this.stage==='result'&&await carry())return;
+    const file=this.files.length===1&&this.stage==='work'&&/\.pdf$/i.test(this.files[0]!.name)?this.files[0]!:null;
+    if(!fits||!file){location.hash=base+id;return;}
+    if(id===this.tool!.id)return;
+    if(!this.untouched){
+      const answer=await askChanges(tool.name);if(!answer)return;
+      if(answer==='keep'){await this.execute();for(let i=0;i<150&&this.result&&(this.stage as Stage)!=='result';i++)await new Promise(resolve=>{setTimeout(resolve,20);});if((this.stage as Stage)==='result')await carry();return;}
+      this.resetDraft();
+    }
+    await this.openFiles(id,[file]);
   }
   private captureOptions():void{
     if(this.signaturePad)this.signatureInk=this.signaturePad.getData();
@@ -654,7 +739,7 @@ class DocFlowV2 {
     else await this.navigate();
   }
   private workspace():void {
-    const tool=this.tool!;
+    const tool=this.tool!;this.keepTab();
     this.organizer?.dispose();this.organizer=null;
     this.imagePreview?.dispose();this.imagePreview=null;
     this.scanReview?.dispose();this.scanReview=null;
@@ -715,6 +800,7 @@ class DocFlowV2 {
     if(tool.id==='office-pdf')this.updateOfficeOptions();
     if(tool.id==='protect-pdf'||tool.id==='page-numbers')this.syncOptionGroups();
     this.mountPhoneWork();
+    if(isDesktop())this.mountDesktopWork();
     void this.loadPreview();
   }
   private mountMergeDrag():void{
@@ -1001,6 +1087,7 @@ class DocFlowV2 {
   private results():void {
     const tool=this.tool!,value=this.result;
     if(!value){this.workspace();return;}
+    this.keepTab();
     // The original file may carry a hostile or misleading filename even when
     // no user-initiated rename occurs. Sanitize before downloads, sharing,
     // archive creation and handoff use the exported name.
@@ -1512,7 +1599,7 @@ class DocFlowV2 {
       this.search=target.value;
       const catalog=this.root.querySelector<HTMLElement>('.df2-toolgrid'),status=this.root.querySelector<HTMLElement>('.df2-catalog-status');
       const matches=this.matchingTools(),empty=this.root.querySelector<HTMLElement>('[data-no-tools]');
-      if(catalog)catalog.innerHTML=matches.map(tool=>this.card(tool)).join('');
+      if(catalog)catalog.innerHTML=this.cards(matches);
       if(status)status.textContent=matches.length+(matches.length===1?' matching tool':' matching tools');
       if(empty){empty.hidden=matches.length>0;empty.textContent=noToolMessage;}
       target.setSelectionRange(start,start);
@@ -1638,7 +1725,7 @@ class DocFlowV2 {
     });
     this.viewer=viewer;if(pane.querySelector('.df2-canvas-toolbar'))pane.querySelector('.df2-canvas-toolbar')!.after(viewer.bar);
     this.setNight(this.night);
-    const side=this.root.querySelector<HTMLElement>('[data-viewer-side]');if(side&&!isPhone())void this.fillViewerSide(viewer,side);
+    const side=this.root.querySelector<HTMLElement>(isDesktop()?'[data-dt-info]':'[data-viewer-side]');if(side&&!isPhone())void this.fillViewerSide(viewer,side);
   }
   private async fillViewerSide(viewer:ViewerTools,side:HTMLElement):Promise<void>{
     const list=(title:string,rows:[string,string,number|null][],empty:string)=>{
@@ -1705,7 +1792,7 @@ void askPage(this.currentPage,pages).then(page=>page?this.showPage(page):undefin
   }
   private mountPhoneEditor(editor:V2PageEditor):void{
     const host=this.root.querySelector<HTMLElement>('[data-ph-props]');if(!host)return;
-    const draw=mountObjectControls(host,editor),set=(action:string,change:(button:HTMLButtonElement)=>void)=>{const button=this.root.querySelector<HTMLButtonElement>(`[data-ph-do="${action}"]`);if(button)change(button);};
+    const draw=mountObjectControls(host,editor),set=(action:string,change:(button:HTMLButtonElement)=>void)=>{this.root.querySelectorAll<HTMLButtonElement>(`[data-ph-do="${action}"]`).forEach(change);};
     editor.onState=()=>{
       if(editor.selection)clearToast();
       draw();this.root.querySelector('.df2-work')?.toggleAttribute('data-object',!host.hidden);
@@ -1714,8 +1801,9 @@ void askPage(this.currentPage,pages).then(page=>page?this.showPage(page):undefin
       this.root.querySelectorAll('[data-ph-do^="add:"]').forEach(button=>button.setAttribute('aria-pressed',String('add:'+editor.placement===(button as HTMLElement).dataset.phDo)));
     };
     const bar=this.root.querySelector<HTMLElement>('.ph-toolbar');if(bar&&isEditor(this.tool?.id))bar.dataset.group=this.tool!.id==='annotate'?'comment':'edit';
-    if(isPhone()&&this.tool?.id==='edit-pdf'&&!this.editorDraft.history.canUndo)editor.setSourceSelection(true);
+    if((isPhone()||isDesktop())&&this.tool?.id==='edit-pdf'&&!this.editorDraft.history.canUndo)editor.setSourceSelection(true);
     editor.onState();
+    const start=this.pendingTool;this.pendingTool=null;if(start)this.startTool(start,false);
   }
   /** A keyboard or screen reader press has no position on the page, so the item is placed for the person. */
   private startTool(kind:EditObject['kind'],keyboard:boolean,content:{data?:string;text?:string}={}):void{
@@ -1758,8 +1846,119 @@ void askPage(this.currentPage,pages).then(page=>page?this.showPage(page):undefin
   private syncPhoneOrganizer():void{
     const organizer=this.organizer,count=organizer?.selectedCount??0;
     this.root.querySelectorAll<HTMLButtonElement>('[data-ph-do^="page:"]').forEach(button=>{button.disabled=button.dataset.phDo==='page:insert'?!organizer:!organizer||!count||button.dataset.phDo==='page:view'&&count!==1||button.dataset.phDo==='page:remove'&&count===organizer.getOrder().length;});
-    const undo=this.root.querySelector<HTMLButtonElement>('[data-ph-do=undo]'),redo=this.root.querySelector<HTMLButtonElement>('[data-ph-do=redo]');if(undo)undo.disabled=!organizer?.canUndo;if(redo)redo.disabled=!organizer?.canRedo;
+    this.root.querySelectorAll<HTMLButtonElement>('[data-ph-do=undo]').forEach(button=>{button.disabled=!organizer?.canUndo;});this.root.querySelectorAll<HTMLButtonElement>('[data-ph-do=redo]').forEach(button=>{button.disabled=!organizer?.canRedo;});
     const title=this.root.querySelector<HTMLElement>('[data-ph-title]');if(title&&this.tool?.id==='organize')title.textContent=count?count+' selected':phoneTitle(this.tool.id,this.tool.name);
+  }
+  // ---- Computer layout ----
+  /** Moves the parts of the document view to the places a desktop program has them. */
+  private mountDesktopWork():void{
+    const tool=this.tool!,work=this.root.querySelector<HTMLElement>('.df2-work')!,flow=work.querySelector<HTMLElement>('.df2-workflow')!,pane=flow.querySelector<HTMLElement>('.df2-canvas-pane')!,options=flow.querySelector<HTMLElement>('[data-options-pane]')!,bottom=work.querySelector<HTMLElement>('.df2-work-bottom')!,find=(selector:string)=>work.querySelector<HTMLElement>(selector),viewer=tool.id==='preview';
+    work.dataset.desktop='';
+    // Left: the tool list, or the settings of the tool in use.
+    const title=options.querySelector<HTMLElement>('.df2-pane-title')!,close=title.querySelector<HTMLElement>('[data-close-options]')!;close.innerHTML=icon('close');close.setAttribute('aria-label',viewer?'Close tool list':'Close tool settings');
+    if(viewer){title.querySelector('strong')!.textContent='All tools';title.insertAdjacentHTML('afterend',toolList(''));}
+    else{title.querySelector('strong')!.replaceWith(find('.df2-crumbs')!);}
+    options.append(find('.df2-work-actions')!);
+    pane.insertAdjacentHTML('beforeend',`<button type="button" class="dt-reopen" data-dt-tools aria-label="${viewer?'Show tool list':'Show tool settings'}" title="${viewer?'Show tool list':'Show tool settings'}">${icon('chevron')}</button>`);
+    this.showToolPanel(!viewer||toolPanelOpen(),false);
+    // Right: panels, page number and zoom.
+    if(viewer)flow.insertAdjacentHTML('beforeend',infoPanel());
+    flow.insertAdjacentHTML('beforeend',sideBar(viewer,tool.multiple));
+    const railTitle=find('.df2-rail .df2-pane-title');railTitle?.insertAdjacentHTML('beforeend',`<button type="button" class="dt-x" data-dt-panel="none" aria-label="Close side panel">${icon('close')}</button>`);
+    const zoom=find('.df2-zoom')!;zoom.setAttribute('role','group');zoom.setAttribute('aria-label','Pages and zoom');flow.querySelector('.dt-side-bottom')!.append(zoom);
+    const set=(selector:string,name:string)=>{const button=zoom.querySelector<HTMLElement>(selector);if(button){button.innerHTML=icon(name);button.title=button.getAttribute('aria-label')!;}};
+    set('[data-page-prev]','up');set('[data-page-next]','down');set('[data-zoom-in]','zoomIn');set('[data-zoom-out]','zoomOut');set('[data-fit]','fit');
+    const label=find('[data-page-label]')!,field=find('[data-dt-page]') as HTMLInputElement,total=find('[data-dt-pages]')!,sync=()=>{const [,page,pages]=/(\d+)\D+(\d+)/.exec(label.textContent??'')??[];field.closest<HTMLElement>('.dt-page')!.hidden=!pages;if(page&&document.activeElement!==field)field.value=page;total.textContent=pages??'';};
+    const observer=new MutationObserver(sync);observer.observe(label,{childList:true,characterData:true,subtree:true});sync();this.phoneCleanup.push(()=>observer.disconnect());
+    const go=()=>{const page=Number(field.value),pages=Number(total.textContent);if(Number.isInteger(page)&&page>=1&&page<=pages)void this.showPage(page);else{if(pages)toast('Choose a page from 1–'+pages+'.');field.value=String(this.currentPage);}};
+    field.addEventListener('focus',()=>field.select());field.addEventListener('change',go);field.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();go();field.blur();}});
+    const wanted=readPanel();this.showSidePanel(tool.multiple?'pages':tool.id==='organize'?'none':!viewer&&wanted!=='none'?'pages':wanted,false);
+    // Top right: actions for the document. The main button stays at the end.
+    const actions=document.createElement('div');actions.className='dt-actions';actions.setAttribute('role','group');actions.setAttribute('aria-label','Document actions');
+    const undoable=isEditor(tool.id)||tool.id==='sign-visual'||tool.id==='organize',action=(name:string,symbol:string,text:string,off=false)=>`<button type="button" class="ph-icon" data-ph-do="${name}" aria-label="${text}" title="${text}" ${off?'disabled':''}>${icon(symbol)}</button>`;
+    if(undoable)actions.innerHTML=action('undo','undo','Undo last change',true)+action('redo','redo','Redo change',true);
+    const reading=find('.df2-viewer-actions');if(reading){actions.append(...reading.childNodes);reading.remove();actions.insertAdjacentHTML('beforeend',action('share','share','Share or save'));}
+    bottom.querySelector('[data-cancel-processing]')!.before(actions);
+    // On the page: the floating toolbar and the look of the selected item.
+    let bar=find('.ph-toolbar');if(viewer){bar?.remove();pane.insertAdjacentHTML('beforeend',quickToolbar());bar=find('.dt-quick');}
+    if(bar){bar.querySelectorAll('button').forEach(button=>{if(!button.title)button.title=button.textContent!.trim();});pane.append(bar);if(tool.id!=='organize')this.phoneCleanup.push(dragToolbar(bar));}
+    pane.append(find('.ph-props')!);
+  }
+  private showToolPanel(open:boolean,byHand=true):void{
+    const work=this.root.querySelector<HTMLElement>('.df2-work');if(!work)return;
+    work.toggleAttribute('data-tools-closed',!open);if(!byHand)return;
+    if(this.tool?.id==='preview')setToolPanel(open);
+    work.querySelector<HTMLElement>(open?'[data-close-options]':'[data-dt-tools]')?.focus({preventScroll:true});this.fitAgain();
+  }
+  private showSidePanel(panel:SidePanel,byHand=true):void{
+    const work=this.root.querySelector<HTMLElement>('.df2-work');if(!work)return;
+    work.dataset.panel=panel;work.querySelectorAll('.dt-side [data-dt-panel]').forEach(button=>button.setAttribute('aria-pressed',String((button as HTMLElement).dataset.dtPanel===panel)));
+    const name=work.querySelector<HTMLElement>('[data-dt-info-title]');if(name)name.textContent=panel==='bookmarks'?'Bookmarks':'Comments';
+    if(byHand){writePanel(panel);this.fitAgain();}
+  }
+  /** The page keeps filling the space when a panel opens or closes. */
+  private fitAgain():void{const width=this.root.querySelector<HTMLElement>('.df2-page-stage')?.clientWidth??0;if(this.stage!=='work'||!this.preview||!width)return;this.stageWidth=width;if(this.phonePages)this.phonePages.setZoom(this.zoom);else void this.showPage(this.currentPage);}
+  private desktopMenu():void{
+    const working=this.stage==='work'&&!!this.tool,file=this.files.length===1?this.files[0]!:null,reading=working&&!!this.viewer,press=(selector:string)=>()=>this.root.querySelector<HTMLButtonElement>(selector)?.click();
+    openSheet('Menu',[
+      {title:'File',items:[{icon:'open',label:'Open',keys:'Ctrl O',run:()=>void this.chooseAndOpen()},{icon:'create',label:'Create PDF',run:()=>this.createSheet()},
+        ...(working&&file?[{icon:'download',label:'Save a copy of the original',run:()=>this.saveFile(file)}]:[]),...(reading?[{icon:'print',label:'Print',keys:'Ctrl P',run:()=>void this.printDocument()}]:[]),
+        ...(working&&file&&/\.pdf$/i.test(file.name)?[{icon:'info',label:'Document properties',run:()=>void this.switchTool('metadata')},{icon:'lock',label:'Protect with a password',run:()=>void this.switchTool('protect-pdf')}]:[]),
+        ...(this.activeTab?[{icon:'close',label:'Close document',run:()=>void this.closeTab(this.activeTab)}]:[])]},
+      ...(working?[{title:'View',items:[{icon:'fit',label:'Fit page or width',run:press('[data-fit]')},{icon:'zoomIn',label:'Zoom in',keys:'Ctrl +',run:press('[data-zoom-in]')},{icon:'zoomOut',label:'Zoom out',keys:'Ctrl −',run:press('[data-zoom-out]')},
+        ...(reading?[{icon:'pages',label:'Page display',run:()=>this.viewSheet()},{icon:'moon',label:'Night mode',checked:this.night,run:()=>this.setNight(!this.night)}]:[])]}]:[]),
+      {title:'DocFlow',items:[{icon:'search',label:'Find a tool',keys:'Ctrl K',run:()=>this.openSearch()},{icon:'offline',label:'Offline and storage',run:()=>openOfflineDialog(this.root.querySelector<HTMLElement>('[data-dt-menu]'))},{icon:'keyboard',label:'Keyboard shortcuts',run:()=>openKeys()}]}
+    ]);
+  }
+  private async viewSize(size:'page'|'width'|'actual'):Promise<void>{
+    this.fitMode=size==='page'?'page':'width';this.zoom=1;await this.showPage(this.currentPage);if(size!=='actual'||!this.preview)return;
+    const page=await this.preview.document.getPage(this.currentPage),shown=this.root.querySelector<HTMLElement>('.ph-page,[data-page-canvas]')?.getBoundingClientRect().width??0;
+    // 72 points on paper are 96 pixels on a screen at its normal size.
+    if(shown){this.zoom=Math.min(2.4,Math.max(.55,page.getViewport({scale:96/72}).width/shown));await this.showPage(this.currentPage);}
+  }
+  private async desktopClick(target:Element,_event:MouseEvent):Promise<boolean>{
+    const found=(name:string)=>target.closest<HTMLElement>(`[data-dt-${name}]`);
+    const close=found('close');if(close){await this.closeTab(Number(close.dataset.dtClose));return true;}
+    const tab=found('tab');if(tab){await this.showTab(Number(tab.dataset.dtTab));return true;}
+    if(found('menu')){this.desktopMenu();return true;}
+    if(found('keys')){openKeys();return true;}
+    const recent=found('recent');if(recent){setRecentGrid(recent.dataset.dtRecent==='grid');this.home();this.root.querySelector<HTMLElement>(`[data-dt-recent="${recent.dataset.dtRecent}"]`)?.focus();return true;}
+    const panel=found('panel');if(panel){const wanted=panel.dataset.dtPanel as SidePanel;this.showSidePanel(this.root.querySelector<HTMLElement>('.df2-work')?.dataset.panel===wanted?'none':wanted);return true;}
+    if(found('tools')){this.showToolPanel(true);return true;}
+    const tool=found('tool');if(tool){await this.switchTool(tool.dataset.dtTool!);return true;}
+    const quick=found('quick')?.dataset.dtQuick;if(!quick)return false;
+    if(quick==='all'){openSheet('All tools',this.toolItems(this.files[0]!).map(section=>({...section,grid:true})),this.files[0]!.name);return true;}
+    if(quick==='sign'){await this.switchTool('sign-visual');return true;}
+    if(quick.startsWith('add:')){this.pendingTool=quick.slice(4) as EditObject['kind'];await this.switchTool(this.pendingTool==='text'?'edit-pdf':'annotate');return true;}
+    return true;
+  }
+  private desktopKey(event:KeyboardEvent):boolean{
+    const key=event.key,command=event.ctrlKey||event.metaKey,at=event.target instanceof Element?event.target:null,typing=!!at?.closest('input,textarea,select,[contenteditable]')||!!document.querySelector('dialog[open]'),press=(selector:string)=>{const button=this.root.querySelector<HTMLButtonElement>(selector);if(!button||button.disabled)return false;event.preventDefault();button.click();return true;};
+    if(document.querySelector('dialog[open]'))return false;
+    if(command&&!event.altKey){
+      const letter=key.toLowerCase();
+      if(letter==='o'){event.preventDefault();void this.chooseAndOpen();return true;}
+      if(this.stage!=='work'||!this.tool)return false;
+      if(letter==='s'){event.preventDefault();this.root.querySelector<HTMLButtonElement>('[data-run]')?.click();return true;}
+      if(letter==='p'&&this.viewer){event.preventDefault();void this.printDocument();return true;}
+      if(letter==='g'&&this.preview){event.preventDefault();this.root.querySelector<HTMLInputElement>('[data-dt-page]')?.focus();return true;}
+      if(key==='='||key==='+')return press('[data-zoom-in]');
+      if(key==='-')return press('[data-zoom-out]');
+      if(this.preview&&['0','1','2'].includes(key)){event.preventDefault();void this.viewSize(key==='0'?'page':key==='1'?'actual':'width');return true;}
+      return false;
+    }
+    if(typing||event.altKey||command||this.stage!=='work'||!this.tool)return false;
+    if(key==='F4'){event.preventDefault();this.showToolPanel(this.root.querySelector('.df2-work')!.hasAttribute('data-tools-closed'));return true;}
+    if(!this.preview||at?.closest('[role=group][aria-label="Page thumbnails"],[data-organizer-host],.df2-edit-object'))return false;
+    const pages=this.preview.pageCount;
+    if((key==='Home'||key==='End')&&(!at||at===document.body||at.matches('.df2-page-stage,main,h1,[data-page-canvas]'))){event.preventDefault();void this.showPage(key==='Home'?1:pages);return true;}
+    if((key==='ArrowLeft'||key==='ArrowRight')&&!this.editor?.selection&&(!at||at===document.body||at.matches('.df2-page-stage,main,h1,[data-page-canvas]'))){event.preventDefault();void this.showPage(Math.max(1,Math.min(pages,this.currentPage+(key==='ArrowLeft'?-1:1))));return true;}
+    const tools:Record<string,EditObject['kind']>={s:'comment',u:'native-highlight',d:'ink',x:'text',k:'stamp'},kind=event.shiftKey?undefined:tools[key.toLowerCase()];
+    if(!kind||!isEditor(this.tool.id)&&this.tool.id!=='preview')return false;
+    event.preventDefault();
+    if(this.editor){this.startTool(kind,false);return true;}
+    if(this.tool.id==='preview'){this.pendingTool=kind;void this.switchTool(kind==='text'?'edit-pdf':'annotate');return true;}
+    return false;
   }
   private phoneBack():void{
     const work=this.root.querySelector<HTMLElement>('.df2-work');
@@ -1769,8 +1968,8 @@ void askPage(this.currentPage,pages).then(page=>page?this.showPage(page):undefin
     if(this.stage==='work'&&this.tool!.id!=='preview'&&this.viewerFile){void this.openFiles('preview',[this.viewerFile],true);return;}
     location.hash='#/';
   }
-  private async chooseAndOpen():Promise<void>{
-    const files=await pickFiles('.pdf,application/pdf,.png,.jpg,.jpeg,image/png,image/jpeg,'+officeAccept,true);if(!files.length)return;
+  private async chooseAndOpen():Promise<void>{const files=await pickFiles('.pdf,application/pdf,.png,.jpg,.jpeg,image/png,image/jpeg,'+officeAccept,true);if(files.length)await this.openAny(files);}
+  private async openAny(files:File[]):Promise<void>{
     const pdfs=files.filter(file=>file.type==='application/pdf'||/\.pdf$/i.test(file.name)),images=files.filter(file=>/^image\/(png|jpeg)$/.test(file.type)||/\.(png|jpe?g)$/i.test(file.name));
     if(pdfs.length===1&&files.length===1)await this.openFiles('preview',pdfs);
     else if(images.length===files.length)await this.openFiles('images-to-pdf',images);
@@ -1780,7 +1979,7 @@ void askPage(this.currentPage,pages).then(page=>page?this.showPage(page):undefin
   }
   /** Office files alone or with pictures go to the Office tool; together with PDFs they are combined. */
   private async openOffice(files:File[]):Promise<void>{
-    if(this.hasWork()&&!this.nothingToLose&&!window.confirm('Leave this document? Your current files and unsaved changes will be discarded.'))return;
+    if(isDesktop()&&this.hasWork())this.parkTab();else if(this.hasWork()&&!this.nothingToLose&&!window.confirm('Leave this document? Your current files and unsaved changes will be discarded.'))return;
     this.files=[];this.result=null;const target=files.every(file=>isOffice(file)||isPicture(file))?'office-pdf':'merge';
     history.pushState(null,'',base+target);await this.navigate();if(this.tool?.id===target)await this.receive(files);
   }
@@ -1864,6 +2063,7 @@ void askPage(this.currentPage,pages).then(page=>page?this.showPage(page):undefin
     const phone=isPhone(),editor=this.editor;
     if(phone&&this.stage==='work'&&target.closest('[data-source-select]')&&!target.closest('.df2-source-list')){editor?.deselect();this.openPanel('source');return true;}
     if(phone&&editor&&this.pressedPage&&target.matches('[data-page-canvas],.df2-canvas-paper,.df2-page-stage')){editor.deselect();if(this.root.querySelector('[data-options-pane][data-sheet]'))this.closeOptions();return true;}
+    if(isDesktop()&&await this.desktopClick(target,event))return true;
     const action=target.closest<HTMLElement>('[data-ph-do]')?.dataset.phDo;if(!action)return false;
     const file=this.files[0];if(!file)return true;
     if(action==='menu'){this.workMenu();return true;}
@@ -1904,6 +2104,12 @@ void askPage(this.currentPage,pages).then(page=>page?this.showPage(page):undefin
   private async click(event:MouseEvent):Promise<void>{
     const target=event.target instanceof Element?event.target:null;
     if(!target)return;
+    // With a document open, the links at the top continue with that document.
+    const link=isDesktop()&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey?target.closest<HTMLAnchorElement>('.df2-nav a,.df2-work .df2-crumbs a'):null;
+    if(link&&this.tool&&(this.stage==='work'||this.stage==='result')&&!this.serverProcessing?.held&&!this.busy){
+      const id=link.hash.startsWith(base)?link.hash.slice(base.length):'preview',single=this.stage==='result'?this.result?.outputs.length===1&&this.result.outputs[0]!.type==='application/pdf':this.files.length===1&&/\.pdf$/i.test(this.files[0]!.name);
+      if(single&&getTool(id)?.accepts.includes('application/pdf')&&getTool(id)!.id!=='images-to-pdf'){event.preventDefault();if(id==='preview'&&this.tool.id==='preview'&&this.stage==='work')this.showToolPanel(this.root.querySelector('.df2-work')!.hasAttribute('data-tools-closed'));else await this.switchTool(id);return;}
+    }
     if(target.closest('.df2-skip')){event.preventDefault();const main=this.root.querySelector<HTMLElement>('main');if(main){main.tabIndex=-1;main.focus();}return;}
     if(target.closest('a[href="#df2-catalog"]')){event.preventDefault();this.root.querySelector('#df2-catalog')?.scrollIntoView({behavior:'smooth'});return;}
     const category=target.closest<HTMLElement>('[data-category]');
@@ -2020,7 +2226,7 @@ void askPage(this.currentPage,pages).then(page=>page?this.showPage(page):undefin
     if(target.closest('[data-zoom-out]')){this.zoom=Math.max(.55,this.zoom-.15);await this.showPage(this.currentPage);return;}
     if(target.closest('[data-zoom-in]')){this.zoom=Math.min(2.4,this.zoom+.15);await this.showPage(this.currentPage);return;}
     if(target.closest('[data-fit]')){this.fitMode=this.fitMode==='width'?'page':'width';this.zoom=1;await this.showPage(this.currentPage);return;}
-    if(target.closest('[data-close-options]')){this.closeOptions();return;}
+    if(target.closest('[data-close-options]')){if(isDesktop())this.showToolPanel(false);else this.closeOptions();return;}
     if(target.closest('[data-mobile-options]')){const panel=this.root.querySelector<HTMLElement>('[data-options-pane]');if(panel?.classList.contains('opened'))this.closeOptions();else this.openPanel();return;}
     // Processing starts in the same event as the press, so later focus changes by the person are respected.
     if(target.closest('[data-run]')){await this.execute();return;}
