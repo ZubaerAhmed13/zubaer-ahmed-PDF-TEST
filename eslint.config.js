@@ -29,7 +29,7 @@ export default tseslint.config(
     }
   },
   {
-    files: ['scripts/tool-pages/page.js', 'scripts/record-guides.mjs'],
+    files: ['scripts/tool-pages/page.js', 'scripts/record-guides.mjs', 'api/**/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,
       globals: { ...globals.browser, ...globals.node }

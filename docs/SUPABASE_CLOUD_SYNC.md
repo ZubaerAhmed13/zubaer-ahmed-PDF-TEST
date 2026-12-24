@@ -30,6 +30,11 @@ On another browser/device, sign in and Restore preferences. Restore replaces onl
 The Supabase Auth session is stored in browser sessionStorage for this tab, not localStorage.
 Supabase is contacted only when you explicitly interact with cloud preferences. Document content and local recovery state are not sent.
 
+## Staying awake
+
+Free Supabase projects are paused after a week with too little database activity. Two independent schedules ask the database a small question: Vercel twice a day (`api/health.mjs`, `vercel.json`) and GitHub three times a day (`.github/workflows/keep-awake.yml`, which also checks both sites and fails visibly). The question reads and writes nothing; the expected answer is the database's own refusal to show the table to visitors.
+This makes a pause unlikely, it is not a guarantee. Only a paid Supabase plan guarantees it. A paused project keeps its data: open it in Supabase and choose "Resume project". The PDF tools never depend on it.
+
 ## Verification boundary
 
 R0's live database transaction checks pass own-row CRUD/upsert, denied cross-user access/reassignment, array limits and anonymous denial. All synthetic users/rows are rolled back. Authenticated browser roles now have SELECT/INSERT/UPDATE/DELETE only; TRUNCATE/REFERENCES/TRIGGER were revoked. Source migrations and tests are in supabase/.
