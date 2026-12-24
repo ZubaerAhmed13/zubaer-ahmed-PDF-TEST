@@ -51,3 +51,26 @@ test('panels, page number, zoom and shortcuts work as in a desktop program',asyn
   await stage.focus();await page.keyboard.press('u');await expect(page).toHaveURL(/annotate\/work$/);await expect(page.locator('[data-ph-do="add:native-highlight"][aria-pressed=true]')).toHaveCount(1);
   for(const width of [900,1024,1366,1920]){await page.setViewportSize({width,height:760});await expect(page.locator('[data-run]')).toBeInViewport({ratio:1});expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0);}
 });
+test('text being typed survives when the page is drawn again',async({page})=>{
+  await page.goto(base);await openAt(page,await pdf('Letter'));await page.getByRole('button',{name:'Add note'}).click();await expect(page).toHaveURL(/annotate\/work$/);
+  const note=page.getByRole('toolbar',{name:'Document tools'}).getByRole('button',{name:'Note'});await expect(note).toHaveAttribute('aria-pressed','true');await page.keyboard.press('Escape');await expect(note).not.toHaveAttribute('aria-pressed','true');
+  await note.press('Enter');
+  const field=page.locator('textarea[name=editorText]');await field.selectText();await page.keyboard.type('First half');
+  await page.keyboard.press('Control+=');await expect(page.locator('[data-zoom-label]')).toHaveText('115%');await page.waitForTimeout(600);
+  await expect(field).toBeFocused();await page.keyboard.type(', second half');await expect(field).toHaveValue('First half, second half');
+  await field.blur();await expect(page.locator('.df2-edit-object')).toHaveAccessibleName(/First half, second half/);
+  // Everything typed after the zoom is one undo step, everything before it another.
+  const undo=page.getByRole('group',{name:'Document actions'}).getByRole('button',{name:'Undo last change'});
+  await undo.click();await expect(page.locator('.df2-edit-object')).toHaveAccessibleName('comment on page 1: First half');
+  await undo.click();await expect(page.locator('.df2-edit-object')).toHaveAccessibleName(/Add your note/);
+});
+test('Escape stops a tool and Delete removes the selected item, wherever the keyboard is',async({page})=>{
+  await page.goto(base);await openAt(page,await pdf('Letter'));await page.getByRole('button',{name:'Add note'}).click();
+  const note=page.getByRole('toolbar',{name:'Document tools'}).getByRole('button',{name:'Note'}),item=page.locator('.df2-edit-object');await expect(note).toHaveAttribute('aria-pressed','true');
+  await note.focus();await page.keyboard.press('Escape');await expect(note).not.toHaveAttribute('aria-pressed','true');
+  await note.press('Enter');await expect(item).toHaveCount(1);await note.focus();
+  await page.keyboard.press('Delete');await expect(item).toHaveCount(0);
+  await note.press('Enter');await expect(item).toHaveAttribute('aria-pressed','true');await note.focus();await page.keyboard.press('Escape');await expect(item).toHaveAttribute('aria-pressed','false');
+  // In a text field the same keys only change the text.
+  await item.click();const field=page.locator('textarea[name=editorText]');await field.fill('Keep me');await field.press('Backspace');await expect(item).toHaveCount(1);await expect(field).toHaveValue('Keep m');
+});

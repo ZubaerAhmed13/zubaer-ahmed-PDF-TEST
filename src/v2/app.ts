@@ -1948,6 +1948,11 @@ void askPage(this.currentPage,pages).then(page=>page?this.showPage(page):undefin
       return false;
     }
     if(typing||event.altKey||command||this.stage!=='work'||!this.tool)return false;
+    // These also work while a toolbar button has the keyboard; the page handles them itself when it is focused.
+    if(this.editor&&!event.defaultPrevented){
+      if(key==='Escape'&&(this.editor.placement||this.editor.selection)){event.preventDefault();if(this.editor.placement)this.editor.beginPlacement(null);else this.editor.deselect();return true;}
+      if((key==='Delete'||key==='Backspace')&&this.editor.selection&&!at?.closest('[data-organizer-host],[role=group][aria-label="Page thumbnails"]')){event.preventDefault();this.editor.deleteSelected();return true;}
+    }
     if(key==='F4'){event.preventDefault();this.showToolPanel(this.root.querySelector('.df2-work')!.hasAttribute('data-tools-closed'));return true;}
     if(!this.preview||at?.closest('[role=group][aria-label="Page thumbnails"],[data-organizer-host],.df2-edit-object'))return false;
     const pages=this.preview.pageCount;
