@@ -195,8 +195,11 @@ test('keeps the output downloadable after a rejected or cancelled handoff', asyn
   await page.locator('[data-run]').click();
   await page.getByText('Use PDF in another tool', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Next tool' }).selectOption('redact-secure');
+  // The result counts as larger than the tool allows.
+  await page.evaluate(()=>{const real=Object.getOwnPropertyDescriptor(Blob.prototype,'size')!;Object.defineProperty(Blob.prototype,'size',{configurable:true,get(){return (window as unknown as {largeFiles?:boolean}).largeFiles?151*1048576:real.get!.call(this) as number;}});(window as unknown as {largeFiles:boolean}).largeFiles=true;});
   await page.getByRole('button', { name: 'Open selected PDF' }).click();
-  await expect(page.locator('[data-handoff-status]')).toContainText('at most 15 pages');
+  await expect(page.locator('[data-handoff-status]')).toContainText('150 MB');
+  await page.evaluate(()=>{(window as unknown as {largeFiles:boolean}).largeFiles=false;});
   await expect(page).toHaveURL(/#\/tools\/rotate\/result$/);
   await expect(page.getByRole('button', { name: 'Open selected PDF' })).toBeEnabled();
 
