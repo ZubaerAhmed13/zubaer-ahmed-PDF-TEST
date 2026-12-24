@@ -41,6 +41,10 @@ export interface EditPlan {
   objects: EditObject[];
   crops: Record<string, Rect>;
   removedComments: string[];
+  /** Answers and states added to comments, by the comment's original or new id. */
+  threads?: Record<string, import('./commentThreads').ThreadChange>;
+  /** Name shown with new comments. */
+  author?: string;
 }
 export const MAX_EDIT_OBJECTS = 1000;
 export const emptyPlan = (): EditPlan => ({

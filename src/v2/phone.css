@@ -312,6 +312,7 @@ canvas[data-blank]{width:88px!important;height:120px!important;background:#fff;b
 
   /* Focused sheets reuse one part of the settings. */
   .df2-inspector[data-sheet=source]>:not(.df2-pane-title,.df2-native-panel),.df2-inspector[data-sheet=source] .df2-native-panel>:not(.df2-source-properties,[data-source-status]),.df2-inspector[data-sheet=source] .df2-pane-title strong{display:none}
+  .df2-inspector[data-sheet=comments]>:not(.df2-pane-title,.df2-comments),.df2-inspector[data-sheet=comments] .df2-pane-title strong{display:none}.df2-inspector[data-sheet=comments] .df2-pane-title::before{content:"All comments";flex:1;font-size:17px;font-weight:750}.df2-inspector[data-sheet=comments] .df2-comments{border:0;margin:0;padding-top:4px}.df2-comment-name input,.df2-comment-answer textarea,.df2-comment-foot select{font-size:16px}.df2-comment-foot button,.df2-comment-answer button,.df2-comment-foot select{min-height:44px}
   .df2-inspector[data-sheet=source] .df2-pane-title::before{content:"Change this item";flex:1;font-size:17px;font-weight:750}
   .df2-native-panel{border:0;padding:0 20px 20px;font-size:14px}
   .df2-native-panel button,.df2-source-properties button{min-height:48px;border-radius:26px;text-align:center;font-size:15px;font-weight:650}

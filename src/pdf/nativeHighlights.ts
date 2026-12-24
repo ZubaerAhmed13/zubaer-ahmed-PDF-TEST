@@ -20,14 +20,10 @@ export function inspectNativeHighlights(doc: PDFDocument, frames: PageFrame[]): 
 } {
     const objects: EditObject[] = [];
     let preserved = 0;
-    const repliedTo = new Set<string>();
     const references = new Map<string, number>();
     for (const page of doc.getPages()) {
         for (const ref of page.node.Annots()?.asArray() ?? []) {
             references.set(ref.toString(), (references.get(ref.toString()) ?? 0) + 1);
-            const item = doc.context.lookup(ref);
-            if (item instanceof PDFDict && item.has(n('IRT')))
-                repliedTo.add(item.get(n('IRT'))!.toString());
         }
     }
     doc.getPages().forEach((page, index) => {
@@ -40,7 +36,7 @@ export function inspectNativeHighlights(doc: PDFDocument, frames: PageFrame[]): 
             if (highlight)
                 preserved++;
             try {
-                if (!(ref instanceof PDFRef) || references.get(ref.toString()) !== 1 || item.has(n('IRT')) || item.has(n('OC')) || repliedTo.has(ref.toString()))
+                if (!(ref instanceof PDFRef) || references.get(ref.toString()) !== 1 || item.has(n('IRT')) || item.has(n('OC')))
                     continue;
                 const flags = item.lookup(n('F'));
                 if (flags !== undefined && (!(flags instanceof PDFNumber) || !Number.isInteger(flags.asNumber()) || flags.asNumber() < 0 || flags.asNumber() > 1023 || (flags.asNumber() & ~4) !== 0))
@@ -100,7 +96,18 @@ export function inspectNativeHighlights(doc: PDFDocument, frames: PageFrame[]): 
     return { objects, preserved };
 }
 /** Removes only explicitly admitted source identities and their popup references. */
-export function removeAnnotationReferences(doc: PDFDocument, removed: Set<string>): void {
+export function removeAnnotationReferences(doc: PDFDocument, source: ReadonlySet<string>): void {
+    const removed = new Set(source);
+    // Answers and states make no sense without the comment that they belong to.
+    for (let grown = removed.size > 0; grown;) {
+        grown = false;
+        doc.getPages().forEach((page, index) => {
+            for (const ref of page.node.Annots()?.asArray() ?? []) {
+                const item = doc.context.lookup(ref);
+                if (item instanceof PDFDict && !removed.has(`${index}:${ref}`) && item.get(n('IRT')) && removed.has(`${index}:${item.get(n('IRT'))}`)) { removed.add(`${index}:${ref}`); grown = true; }
+            }
+        });
+    }
     doc.getPages().forEach((page, index) => {
         const annots = page.node.Annots();
         for (let i = (annots?.size() ?? 0) - 1; i >= 0; i--) {

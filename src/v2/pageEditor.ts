@@ -8,6 +8,8 @@ import {markedLines,wordAt,type Word} from './pageWords';
 import {V2NativeEditor} from './nativeEditor';
 import type {NativeEditPlan} from '../pdf/nativeModel';
 import type {MovedArea} from '../pdf/moveAnnotations';
+import type {CommentState,CommentThread,ThreadChange} from '../pdf/commentThreads';
+import {commentAuthor,type CommentItem} from './commentPanel';
 
 type Kind=EditObject['kind'];
 const kinds:[Kind,string][]=[
@@ -80,7 +82,7 @@ export class V2PageEditor {
       const plan=emptyPlan();
       if(mode==='edit'){
         const annotations=JSON.parse(String(inspection.info?.comments??'[]')) as EditObject[];
-        plan.objects=annotations.filter(object=>object.kind==='native-highlight'||isMarkup(object.kind));
+        plan.objects=annotations.filter(object=>object.kind==='native-highlight'||object.kind==='comment'||isMarkup(object.kind));
       }
       draft.history=new EditHistory(plan);
       draft.initialized=true;
@@ -88,6 +90,7 @@ export class V2PageEditor {
     const editor=new V2PageEditor(paper,canvas,host,draft,mode);
     try{
       editor.frames=JSON.parse(String(inspection.info?.frames??'[]')) as PageFrame[];
+      editor.threads=mode==='edit'?JSON.parse(String(inspection.info?.threads??'[]')) as CommentThread[]:[];
       editor.preserved=mode==='edit'?Number(inspection.info?.preservedHighlights??0):0;
       editor.font=font;
       if(mode==='edit')editor.native=new V2NativeEditor(paper,canvas,host,file,draft,(source,preview,moves)=>editor.commitSource(source,preview,moves),inspection.outputs.length>0);
@@ -97,7 +100,27 @@ export class V2PageEditor {
     }catch(e){editor.dispose();throw e;}
   }
   get currentPlan():EditPlan{return structuredClone(this.plan);}
-  prepareExport():EditPlan{this.flushProperties();return this.currentPlan;}
+  prepareExport():EditPlan{this.flushProperties();const plan=this.currentPlan,author=commentAuthor();return author?{...plan,author}:plan;}
+  /** Comments of the file and of this session in page order. */
+  commentList():CommentItem[]{
+    const gone=new Set(this.plan.removedComments),current=new Map(this.plan.objects.filter(o=>o.originalId).map(o=>[o.originalId!,o])),author=commentAuthor()||'DocFlow';
+    const added=(id:string)=>this.plan.threads?.[id],answers=(id:string)=>(added(id)?.replies??[]).map(reply=>({...reply,fresh:true}));
+    const known=this.threads.filter(thread=>!gone.has(thread.id)).map(thread=>{const object=current.get(thread.id),state=added(thread.id)?.state;return {...thread,text:object?.text??thread.text,state:state??thread.state,stateBy:state?author:thread.stateBy,replies:[...thread.replies.map(reply=>({...reply,fresh:false})),...answers(thread.id)],selected:!!object&&object.id===this.selected};});
+    const fresh=this.plan.objects.filter(o=>!o.originalId&&(o.kind==='comment'||o.kind==='native-highlight'||isMarkup(o.kind))).map(o=>({id:o.id,page:o.page,type:markNames[o.kind]??'Note',author,text:o.text==='Add your note'?'':o.text??'',date:'',state:added(o.id)?.state??'None' as const,stateBy:added(o.id)?.state?author:'',replies:answers(o.id),selected:o.id===this.selected}));
+    return [...known,...fresh].sort((a,b)=>a.page-b.page);
+  }
+  pageOfComment(id:string):number{return (this.plan.objects.find(o=>o.id===id||o.originalId===id)??this.threads.find(thread=>thread.id===id))?.page??this.page;}
+  /** Selects a comment on the page that is shown. */
+  openComment(id:string):void{const object=this.plan.objects.find(o=>o.id===id||o.originalId===id);if(!object||object.page!==this.page)return;this.selected=object.id;this.paint();this.paintPanel();}
+  private changeThread(id:string,change:(thread:ThreadChange)=>void):void{
+    const threads={...this.plan.threads},thread={...threads[id],replies:[...(threads[id]?.replies??[])]};change(thread);
+    if(thread.replies.length||thread.state)threads[id]=thread;else delete threads[id];
+    if(Object.keys(threads).length)this.plan.threads=threads;else delete this.plan.threads;this.commit();
+  }
+  replyTo(id:string,text:string):void{this.changeThread(id,thread=>{thread.replies.push({id:uid(),author:commentAuthor()||'DocFlow',text,date:new Date().toISOString()});});}
+  removeReply(id:string,reply:string):void{this.changeThread(id,thread=>{thread.replies=thread.replies.filter(item=>item.id!==reply);});}
+  setCommentState(id:string,state:CommentState):void{this.changeThread(id,thread=>{const before=this.threads.find(item=>item.id===id)?.state??'None';if(state===before)delete thread.state;else thread.state=state;});}
+  private threads:CommentThread[]=[];
   get containsText():boolean{return this.plan.objects.some(o=>o.kind==='text');}
   get nativeBusy():boolean{return this.native?.busy??false;}
   get hasPendingSource():boolean{return this.native?.hasPending??false;}

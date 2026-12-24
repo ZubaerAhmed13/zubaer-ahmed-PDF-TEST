@@ -9,6 +9,7 @@ import { mountPageOrganizer, type PageOrganizer } from './pageOrganizer';
 import { V2ImagePreview } from './imagePreview';
 import { mountPdfThumbnailRail, type ThumbnailRail } from './thumbnailRail';
 import { V2PageEditor } from './pageEditor';
+import {V2CommentPanel} from './commentPanel';
 import { extractAndSearchText } from '../pdf/textExtraction';
 import { comparePdfs } from '../pdf/pdfComparison';
 import { runQpdfOperation } from '../pdf/qpdfWorkerClient';
@@ -197,6 +198,7 @@ class DocFlowV2 {
   private photoCorrections:PhotoCorrections=new Map();
   private thumbnailRail:ThumbnailRail|null=null;
   private editor:V2PageEditor|null=null;
+  private comments:V2CommentPanel|null=null;
   private reader:V2Reader|null=null;
   private redaction:V2Redaction|null=null;
   private redactionDraft=createRedactionDraft();
@@ -495,7 +497,7 @@ class DocFlowV2 {
     if(park)this.parkTab();
     this.organizer?.dispose();this.organizer=null;this.imagePreview?.dispose();this.imagePreview=null;
     this.scanReview?.dispose();this.scanReview=null;
-    this.thumbnailRail?.dispose();this.thumbnailRail=null;this.editor?.dispose();this.editor=null;
+    this.thumbnailRail?.dispose();this.thumbnailRail=null;this.comments?.dispose();this.comments=null;this.editor?.dispose();this.editor=null;
     this.pipelineEditor?.dispose();this.pipelineEditor=null;
     // Validated handoffs and revision switches commit together with their route.
     // The old viewer stops synchronously, and its worker can finish closing afterward.
@@ -767,7 +769,7 @@ class DocFlowV2 {
     this.imagePreview?.dispose();this.imagePreview=null;
     this.scanReview?.dispose();this.scanReview=null;
     this.thumbnailRail?.dispose();this.thumbnailRail=null;
-    this.editor?.dispose();this.editor=null;
+    this.comments?.dispose();this.comments=null;this.editor?.dispose();this.editor=null;
     this.pipelineEditor?.dispose();this.pipelineEditor=null;
     this.releasePhone();
     this.root.innerHTML=this.header()+`<main id="df2-main" class="df2-work ${tool.id==='organize'?'df2-organizing':''}" data-tool="${tool.id}" data-layout="${phoneLayout(tool.id)}" ${savesFromTop(tool.id)?'data-top-save':''}>${phoneBar(tool.id==='preview'?this.files[0]!.name:phoneTitle(tool.id,tool.name),tool.id==='preview'?'':this.files.length===1?this.files[0]!.name:this.files.length+' files',workBarActions(tool.id))}<h1 class="df2-sr-only">${esc(tool.name)} workspace</h1>
@@ -1006,6 +1008,8 @@ class DocFlowV2 {
           const marks=this.pendingMarks;this.pendingMarks=[];if(marks.length)editor.addMarks(marks);
           this.message(toolId==='sign-visual'?'Draw or type a mark, place it on the page, and review the signed copy.':'Ready to edit supported source content or add text, images and PDF annotations',true);
           const run=this.root.querySelector<HTMLButtonElement>('[data-run]');if(run)run.disabled=false;
+          if(isEditor(toolId))this.comments=new V2CommentPanel(panel,{list:()=>editor.commentList(),open:id=>{const page=editor.pageOfComment(id);if(isPhone())this.closeOptions();void (page===this.currentPage?Promise.resolve():this.showPage(page)).then(()=>{if(editor===this.editor)editor.openComment(id);});},
+            reply:(id,text)=>editor.replyTo(id,text),removeReply:(id,reply)=>editor.removeReply(id,reply),state:(id,state)=>editor.setCommentState(id,state)},toolId==='annotate'?panel.querySelector('.df2-editor-panel'):null);
           this.mountPhoneEditor(editor);
           if(toolId==='sign-visual'){const host=this.root.querySelector<HTMLElement>('[data-signature-pad-host]');if(host)this.signaturePad=mountSignaturePad(host,this.signatureInk,320);}
           const nativeStatus=this.root.querySelector<HTMLElement>('[data-native-preview-status]');if(nativeStatus&&this.editorDraft.history.current.source?.edits.length){nativeStatus.textContent='Source changes previewed';nativeStatus.toggleAttribute('data-done',true);}
@@ -1767,12 +1771,12 @@ class DocFlowV2 {
     const bookmarks=await viewer.bookmarks().catch(()=>[]);if(viewer!==this.viewer)return;
     const first=list('Bookmarks',bookmarks.map(item=>['\u2003'.repeat(item.level)+item.title,'',item.page]),'This document has no bookmarks.');side.replaceChildren(first);
     const comments=await viewer.comments().catch(()=>[]);if(viewer!==this.viewer)return;
-    side.append(list('Comments',comments.map(item=>[item.text||item.type,[item.text?item.type:'','page '+item.page,item.author,item.date].filter(Boolean).join(' · '),item.page]),'This document has no comments.'));
+    side.append(list('Comments',comments.map(item=>[(item.reply?'\u2003↳ ':'')+(item.text||item.type),[item.text?item.type:'','page '+item.page,item.author,item.date,item.state??''].filter(Boolean).join(' · '),item.page]),'This document has no comments.'));
   }
   private async viewerList(kind:'bookmarks'|'comments'):Promise<void>{
     const viewer=this.viewer;if(!viewer)return;
     const items:SheetItem[]=kind==='bookmarks'?(await viewer.bookmarks().catch(()=>[])).map(item=>({icon:'bookmark',label:'\u2003'.repeat(item.level)+item.title,...(item.page?{detail:'Page '+item.page}:{}),disabled:!item.page,run:()=>void this.showPage(item.page!)}))
-      :(await viewer.comments().catch(()=>[])).map(item=>({icon:'note',label:item.text||item.type,detail:[item.text?item.type:'','page '+item.page,item.author,item.date].filter(Boolean).join(' · '),run:()=>void this.showPage(item.page)}));
+      :(await viewer.comments().catch(()=>[])).map(item=>({icon:'note',label:(item.reply?'\u2003↳ ':'')+(item.text||item.type),detail:[item.text?item.type:'','page '+item.page,item.author,item.date,item.state??''].filter(Boolean).join(' · '),run:()=>void this.showPage(item.page)}));
     if(viewer!==this.viewer)return;
     if(!items.length){toast(kind==='bookmarks'?'This document has no bookmarks.':'This document has no comments.');return;}
     openSheet(kind==='bookmarks'?'Bookmarks':'Comments',[{items:items.slice(0,500)}]);
@@ -1825,7 +1829,7 @@ void askPage(this.currentPage,pages).then(page=>page?this.showPage(page):undefin
     const draw=mountObjectControls(host,editor),set=(action:string,change:(button:HTMLButtonElement)=>void)=>{this.root.querySelectorAll<HTMLButtonElement>(`[data-ph-do="${action}"]`).forEach(change);};
     editor.onState=()=>{
       if(editor.selection)clearToast();
-      draw();this.root.querySelector('.df2-work')?.toggleAttribute('data-object',!host.hidden);
+      draw();this.comments?.update();this.root.querySelector('.df2-work')?.toggleAttribute('data-object',!host.hidden);
       set('undo',button=>{button.disabled=!editor.canUndo;});set('redo',button=>{button.disabled=!editor.canRedo;});
       set('source',button=>button.setAttribute('aria-pressed',String(editor.sourceSelection)));
       this.root.querySelectorAll('[data-ph-do^="add:"]').forEach(button=>button.setAttribute('aria-pressed',String('add:'+editor.placement===(button as HTMLElement).dataset.phDo)));
@@ -2123,6 +2127,7 @@ void askPage(this.currentPage,pages).then(page=>page?this.showPage(page):undefin
       openSheet('Shapes',[{items:[shape('line','line','Line'),shape('arrow','arrow','Arrow'),shape('outline','box','Rectangle'),shape('ellipse','oval','Oval'),shape('rectangle','boxFill','Filled box')]}]);return true;
     }
     if(action==='stamps'){openSheet('Stamps',[{items:stampWords.map(text=>({icon:'stamp',label:text,run:()=>this.startTool('stamp',event.detail===0,{text})}))}],'Tap one, then tap the page. The words can be changed.');return true;}
+    if(action==='comments'){if(isDesktop())this.showToolPanel(true);else this.openPanel('comments');this.comments?.focus();return true;}
     if(action==='date'){this.startTool('text',event.detail===0,{text:new Date().toLocaleDateString(undefined,{day:'2-digit',month:'2-digit',year:'numeric'})});return true;}
     if(action==='source'){editor.beginPlacement(null);editor.setSourceSelection(!editor.sourceSelection);toast(editor.sourceSelection?'Tap text or a picture on the page to change it.':'Existing text is locked.');return true;}
     if(action==='image'){

@@ -8,7 +8,7 @@ import {pageRuns,runOffsets,type TextRun} from './pageWords';
 
 export type TextMark={kind:EditObject['kind'];page:number;lines:Rect[]};
 export type Bookmark={title:string;level:number;page:number|null;url?:string};
-export type ViewerComment={page:number;type:string;author:string;text:string;date:string};
+export type ViewerComment={page:number;type:string;author:string;text:string;date:string;state?:string;reply?:boolean};
 type Hit={page:number;rects:Rect[]};
 /** Compares letters without case or accents and keeps one output character for each input character. */
 export const plainLetters=(text:string):string=>[...text].map(char=>{const base=char.normalize('NFD')[0]!.toLowerCase();return base.length===char.length?base:char;}).join('');
@@ -194,8 +194,15 @@ export class ViewerTools{
     const list:ViewerComment[]=[];
     for(let page=1;page<=this.document_.numPages&&list.length<1000;page++){
       if(this.disposed)break;
-      const items=await(await this.document_.getPage(page)).getAnnotations() as {subtype?:string;hasPopup?:boolean;contentsObj?:{str?:string};titleObj?:{str?:string};modificationDate?:string}[];
-      for(const item of items){const type=commentNames[item.subtype??''];if(type)list.push({page,type,author:item.titleObj?.str?.trim()??'',text:item.contentsObj?.str?.trim()??'',date:pdfDate(item.modificationDate)});}
+      const items=await(await this.document_.getPage(page)).getAnnotations() as {id:string;inReplyTo?:string;replyType?:string;stateModel?:string|null;state?:string|null;subtype?:string;hasPopup?:boolean;contentsObj?:{str?:string};titleObj?:{str?:string};modificationDate?:string}[];
+      // Answers follow their comment; states are shown with it.
+      const known=new Map(items.map(item=>[item.id,item])),root=(item:typeof items[number]):string=>{let at=item;for(let i=0;i<50&&at.inReplyTo&&at.replyType!=='Group';i++){const next=known.get(at.inReplyTo);if(!next)break;at=next;}return at.id;};
+      const entry=(item:typeof items[number],type:string):ViewerComment=>({page,type,author:item.titleObj?.str?.trim()??'',text:item.contentsObj?.str?.trim()??'',date:pdfDate(item.modificationDate)});
+      for(const item of items){
+        const type=commentNames[item.subtype??''];if(!type||root(item)!==item.id)continue;
+        const answers=items.filter(other=>other!==item&&commentNames[other.subtype??'']&&root(other)===item.id),state=answers.filter(other=>other.stateModel==='Review'&&other.state&&other.state!=='None').at(-1)?.state;
+        list.push({...entry(item,type),...(state?{state}:{})},...answers.filter(other=>!other.stateModel).map(other=>({...entry(other,'Reply'),reply:true})));
+      }
     }
     return list;
   }
