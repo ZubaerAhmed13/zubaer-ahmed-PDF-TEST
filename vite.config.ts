@@ -16,7 +16,8 @@ export default defineConfig({
     __DOCFLOW_VERSION__: JSON.stringify(packageInfo.version),
     __DOCFLOW_BUILD__: JSON.stringify(commit)
   },
-  base: '/zubaer-ahmed-PDF-TEST/',
+  // Vercel serves the app at the root of its own address, GitHub Pages in a folder.
+  base: process.env.VERCEL ? '/' : '/zubaer-ahmed-PDF-TEST/',
   worker: {format:'es'},
   build: {
     target: 'es2022',

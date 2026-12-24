@@ -2,7 +2,9 @@
 
 A local-first PDF workspace with 29 tools, built with TypeScript/Vite. PDF processing stays in the browser. Optional Supabase accounts synchronise favourite/recent tool IDs only.
 
-Production: https://zubaerahmed13.github.io/zubaer-ahmed-PDF-TEST/
+Production: https://docflow-pdf-tools.vercel.app/ (Vercel, every change on `main` is published there; settings in `vercel.json`)
+
+Second copy: https://zubaerahmed13.github.io/zubaer-ahmed-PDF-TEST/ (GitHub Pages). Both name the Vercel address as the main one for search engines.
 
 ## Current release
 

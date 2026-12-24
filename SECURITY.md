@@ -80,3 +80,7 @@ Before each release, run `npm ci`, `npm audit --audit-level=high`, `npm run veri
 A security report should identify the affected release, operation and a synthetic or privately shareable reproduction. Never post confidential PDFs, passwords or form values in a public issue. Use GitHub private vulnerability reporting when enabled; no private contact address is asserted here. Triage active-content execution, remote document transmission and recoverable redaction leaks as release-blocking issues. Publish a reviewed corrective release and its affected-version/mitigation notes; retain the prior exact artifact for rollback review, including data/schema compatibility if applicable.
 
 CI retains a deterministic ZIP, content manifest and archive SHA-256 for the exact build revision and compares repeat builds. These checks prove reproducibility/integrity, not author authenticity or absence of vulnerabilities. Application license status is explicit in LICENSE_STATUS.md; dependency licenses remain separate.
+
+## Vercel
+
+The Vercel site sends the isolation headers, `nosniff`, a referrer policy and `frame-ancestors 'none'` itself (`vercel.json`). Only `main` is deployed automatically.

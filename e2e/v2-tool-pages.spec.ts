@@ -2,7 +2,7 @@ import {expect,test} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {PDFDocument} from 'pdf-lib';
 import {pages} from '../scripts/tool-pages/content.mjs';
-const base='/zubaer-ahmed-PDF-TEST/',site='https://zubaerahmed13.github.io'+base;
+const base='/zubaer-ahmed-PDF-TEST/',site='https://docflow-pdf-tools.vercel.app/';
 const pdf=async(name:string)=>{const doc=await PDFDocument.create();doc.addPage([400,500]).drawText(name,{x:30,y:440,size:16});return {name,mimeType:'application/pdf',buffer:Buffer.from(await doc.save())};};
 
 test('every tool has a real page with its own title, address, steps, questions and valid data for search engines',async({request})=>{

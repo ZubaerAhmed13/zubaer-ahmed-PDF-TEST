@@ -5,7 +5,7 @@
 - Supabase account: WeekWise; separate project: DocFlow.
 - Project ref: ruefkvkavvycposzahit.
 - Region: eu-central-1 (Frankfurt).
-- Frontend: https://zubaerahmed13.github.io/zubaer-ahmed-PDF-TEST/.
+- Frontends: https://docflow-pdf-tools.vercel.app/ and https://zubaerahmed13.github.io/zubaer-ahmed-PDF-TEST/.
 - Frontend key in .env.production is a public publishable key, not a secret. Never place service_role/secret keys in frontend code.
 
 ## Database
@@ -19,7 +19,7 @@ RLS enabled, four owner-only policies, no anonymous privileges. No PDFs, filenam
 In Supabase Authentication > URL Configuration set Site URL to:
 https://zubaerahmed13.github.io/zubaer-ahmed-PDF-TEST/
 
-Allow the same exact redirect URL. Email delivery depends on Supabase email provider setup/quotas.
+Allow the same exact redirect URL, and also https://docflow-pdf-tools.vercel.app/ for the Vercel address. Email delivery depends on Supabase email provider setup/quotas.
 
 ## How to sync
 

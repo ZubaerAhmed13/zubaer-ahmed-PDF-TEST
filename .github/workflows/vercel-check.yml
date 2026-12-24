@@ -1,0 +1,61 @@
+name: Check the Vercel site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths: ['vercel.json', '.github/workflows/vercel-check.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docflow-vercel-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vercel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOCFLOW_PRODUCTION_BASE_URL: https://docflow-pdf-tools.vercel.app/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        timeout-minutes: 8
+        run: npx playwright install --with-deps chromium
+      - name: Wait until Vercel has published this version
+        if: github.event_name == 'push'
+        run: |
+          for i in $(seq 1 60); do
+            node scripts/check-availability.mjs "$DOCFLOW_PRODUCTION_BASE_URL" "$GITHUB_SHA" && exit 0
+            sleep 10
+          done
+          exit 1
+      # Only a few key tasks, one after another. Hundreds of page loads from one computer look like an attack to Vercel,
+      # and every load counts towards the monthly data allowance.
+      - name: Use the real tools on the Vercel site
+        run: |
+          cp -r e2e e2e-root
+          grep -rl 'zubaer-ahmed-PDF-TEST' e2e-root | xargs sed -i 's#/zubaer-ahmed-PDF-TEST/#/#g'
+          sed "s#'./e2e'#'./e2e-root'#" playwright.production.config.ts > playwright.vercel.config.ts
+          npx playwright test --config=playwright.vercel.config.ts --project=chromium --workers=1 -g 'very first visit|recognises a real scan|AES-256|right tool with the right settings|every tool has a real page|crop and metadata'
+      - name: Show what Vercel answers
+        if: always()
+        run: |
+          curl -sS -o /dev/null -D - "$DOCFLOW_PRODUCTION_BASE_URL" | grep -iE '^HTTP|mitigated|cross-origin|frame|cache-control|content-type' || true
+          curl -sS -o /dev/null -D - "${DOCFLOW_PRODUCTION_BASE_URL}sw.js" | grep -iE '^HTTP|mitigated|cache-control' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vercel-playwright
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
