@@ -20,7 +20,9 @@ async function walk(directory) {
 const allFiles = await walk(DIST);
 const cacheable = allFiles
   .map((absolute) => relative(DIST, absolute).split(sep).join('/'))
-  .filter((path) => path !== 'sw.js' && path !== 'offline-manifest.json' && !path.endsWith('.map') && !path.startsWith('ocr/') && !path.startsWith('office/') && !path.startsWith('office-fonts/'))
+  .filter((path) => path !== 'sw.js' && path !== 'offline-manifest.json' && !path.endsWith('.map') && !path.startsWith('ocr/') && !path.startsWith('office/') && !path.startsWith('office-fonts/')
+    // The HEIC reader is large and only stored when somebody opens such a picture.
+    && !path.startsWith('assets/libheif-bundle'))
   .sort();
 
 const hash = createHash('sha256');

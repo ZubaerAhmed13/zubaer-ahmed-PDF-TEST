@@ -2,6 +2,7 @@ import { tools, toolCategories } from '../tools/registry';
 import type { WorkerOperation } from '../pdf/types';
 import {serverProcessingAvailable} from './serverProcessing';
 import {officeAccept} from '../pdf/officeFormats';
+import {pictureAccept} from '../pdf/pictures';
 
 export type V2Tool = {
   id: string; name: string; category: string; description: string; icon: string;
@@ -42,9 +43,9 @@ const descriptions:Record<string,string>={
   annotate:'Highlight, underline or strike out text, draw, add notes, shapes and stamps. Other PDF apps can read the comments.',
   'sign-visual':'Fill in a paper-style form with text, checkmarks and the date, and sign it with your drawn, typed or photographed signature.',
   organize:'Reorder, rotate, duplicate or delete pages, and undo changes before saving a new PDF.',
-  merge:'Combine PDFs and Word, Excel or PowerPoint files into one PDF, in the order you choose.',
+  merge:'Combine PDFs, pictures and Word, Excel or PowerPoint files into one PDF, in the order you choose.',
   watermark:'Add text or a PNG or JPEG logo to PDF pages with size, position and opacity controls.',
-  'images-to-pdf':'Turn photos, scans, and Word, Excel or PowerPoint files into a PDF. Everything stays on this device.',
+  'images-to-pdf':'Turn photos (also HEIC from iPhones), scans, and Word, Excel or PowerPoint files into a PDF. Everything stays on this device.',
   'pdf-to-images':'Turn a PDF into an editable Word, Excel or PowerPoint file, or export pages as images or text. Everything stays on this device.',
   'extract-images':'Extract supported embedded raster images, review them visually and download PNGs individually or in a ZIP.',
   forms:'Fill existing form fields, or add new text fields, checkboxes and dropdowns to a PDF. XFA forms are not supported.',
@@ -63,12 +64,12 @@ const rank=(id:string)=>{const at=mainTools.indexOf(id);return at<0?mainTools.le
 export const v2Tools: V2Tool[] = [...tools].sort((a,b)=>rank(a.id)-rank(b.id)).map(t=>({
   id:t.id, name:preferred[t.id] ?? t.name, category:t.category,
   description:descriptions[t.id]??t.description, icon:symbols[t.id]??t.icon, action:actions[t.id]??'Create file',
-  multiple:t.multipleFiles, accepts:t.id==='images-to-pdf'?'.png,.jpg,.jpeg,image/png,image/jpeg,'+officeAccept:takesOffice(t.id)?'.pdf,application/pdf,'+officeAccept:'.pdf,application/pdf',
+  multiple:t.multipleFiles, accepts:t.id==='images-to-pdf'?pictureAccept+','+officeAccept:takesOffice(t.id)?'.pdf,application/pdf,'+officeAccept+','+pictureAccept:'.pdf,application/pdf',
   operation:nativeOperations[t.id]??null,
   readiness:nativeOperations[t.id] || ['ocr','workflow','batch','redact-secure','preview','pdf-to-images','extract-images','text-search','compare','protect-pdf','unlock-pdf','repair-pdf'].includes(t.id) ? 'active':'rebuilding',
   featured:mainTools.includes(t.id)
 }));
-v2Tools.splice(mainTools.length,0,{id:'office-pdf',name:'Word, Excel & PowerPoint to PDF',category:'convert',description:'Turn Word, Excel, PowerPoint and OpenDocument files into PDFs on this device. Bookmarks, links and page layout are kept.',icon:'▤',action:'Create PDF',multiple:true,accepts:officeAccept+',.png,.jpg,.jpeg,image/png,image/jpeg',operation:null,readiness:'active',featured:false});
+v2Tools.splice(mainTools.length,0,{id:'office-pdf',name:'Word, Excel & PowerPoint to PDF',category:'convert',description:'Turn Word, Excel, PowerPoint and OpenDocument files into PDFs on this device. Bookmarks, links and page layout are kept.',icon:'▤',action:'Create PDF',multiple:true,accepts:officeAccept+','+pictureAccept,operation:null,readiness:'active',featured:false});
 if(serverProcessingAvailable())v2Tools.push({id:'office-to-pdf',name:'Office to PDF',category:'convert',description:'Convert DOCX, PowerPoint or Excel files in a temporary server worker. Sign-in and explicit upload consent required.',icon:'▤',action:'Convert to PDF',multiple:false,accepts:'.docx,.pptx,.xlsx',operation:null,readiness:'active',featured:false});
 export const activeTools=v2Tools.filter(t=>t.readiness==='active');
 export const getTool=(id:string): V2Tool|undefined=>v2Tools.find(t=>t.id===id);
