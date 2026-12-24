@@ -22,15 +22,18 @@ Earlier releases: [A1.1 native highlights](docs/A1_1_RELEASE.md), [R7 product fi
 ## Tools
 - View, merge, split, remove/extract/organise/rotate and crop pages.
 - Reading with search, bookmarks, links, comments list, text selection, night mode and printing.
-- Comments saved as standard PDF annotations (highlight, underline, strike out, drawing, lines, shapes, notes, stamps), and Fill & Sign with marks, date and drawn, typed or photographed signatures.
+- Comments saved as standard PDF annotations (highlight, underline, strike out, drawing, lines, shapes, notes, stamps) with replies and status, and Fill & Sign with marks, date and drawn, typed or photographed signatures.
 - Numbering with position and Bates numbers, text/image watermarks, password protection with permissions.
 - On a computer, the layout follows current desktop PDF programs: document tabs that keep unsaved changes, a tool panel on the left, a small toolbar on the page, side panels with comments, bookmarks and pages, a menu, and keyboard shortcuts.
 - Create PDF from photos, images, and Word, Excel, PowerPoint and OpenDocument files, converted on the device by LibreOffice (WebAssembly); the other PDF tools open these files directly too.
 - Export PDF as Word, Excel, PowerPoint, images or text; decoded embedded-image extraction.
 - Supported visual AcroForm editing and flattening.
-- Selectable-text search/export, English/German OCR, text/pixel PDF comparison.
+- Selectable-text search/export, OCR in 38 languages, comparison with the changes marked on the pages and as comments in a copy.
+- Pictures as input: JPG, PNG, WebP, HEIC, TIFF, GIF and BMP. A photographed sheet of paper is found and straightened.
+- Form fields are found automatically; new text, checkbox, radio, dropdown, list, date and signature fields.
+- A page with steps, a short film or picture, and questions for every tool under `tools/`, with a sitemap for search engines.
 - Document properties, local AES-256 protection/unlocking, selective JPEG optimisation.
-- Bounded batches, local multi-step workflows, raster redaction and structural repair.
+- Bounded batches, local multi-step workflows, redaction that keeps the remaining text, and structural repair.
 
 [Capability/evidence matrix](docs/CAPABILITIES.md) · [Preservation baseline](docs/R0_PRESERVATION_MATRIX.md)
 

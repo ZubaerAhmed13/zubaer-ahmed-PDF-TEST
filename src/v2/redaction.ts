@@ -24,7 +24,7 @@ export class V2Redaction {
       <div class="df2-redact-tools"><button type="button" data-redact-drawing>Drawing on</button><button type="button" data-redact-page>Mark this page</button><button type="button" data-redact-repeat>Repeat last area on every page</button></div>
       <details><summary>Enter an exact position</summary><div class="df2-redact-coordinates">${[['redactX','Left (%)','10'],['redactY','Top (%)','20'],['redactWidth','Width (%)','60'],['redactHeight','Height (%)','15']].map(([name,title,value])=>`<label>${title}<input type="number" name="${name}" value="${value}" min="0" max="100" step="0.5"></label>`).join('')}</div><button type="button" data-redact-add>Add area</button></details>
       <div class="df2-redact-actions"><button type="button" data-redact-undo aria-label="Undo area change">Undo</button><button type="button" data-redact-redo aria-label="Redo area change">Redo</button><button type="button" data-redact-clear>Remove all</button></div><p data-redact-count role="status"></p><p data-redact-error role="status" aria-live="polite"></p><div data-redact-list></div>`;
-    host.append(this.panel);this.panel.addEventListener('click',this.click);
+    host.insertBefore(this.panel,host.querySelector(':scope>form'));this.panel.addEventListener('click',this.click);
     this.overlay.addEventListener('pointerdown',this.down);this.overlay.addEventListener('pointermove',this.move);this.overlay.addEventListener('pointerup',this.up);this.overlay.addEventListener('pointercancel',this.cancelDrag);
     this.canvas.addEventListener('docflow-page-rendered',this.rendered);this.rendered();
   }

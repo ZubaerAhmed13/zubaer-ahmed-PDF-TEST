@@ -227,7 +227,8 @@ export class V2PageEditor {
     };
     Object.assign(obj,constrain(obj,frame,!mark));
     this.plan.objects.push(obj);this.selected=this.placing&&isStickyTool(kind)?null:obj.id;this.commit();
-    this.panel.querySelector<HTMLElement>('[name=editorText]')?.focus();
+    // The sample text is selected, so that typing replaces it.
+    const field=this.panel.querySelector<HTMLTextAreaElement>('[name=editorText]');field?.focus();if(field&&['Add your note','Your text'].includes(field.value))field.select();
   }
   private selectedObject():EditObject|undefined{return this.plan.objects.find(o=>o.id===this.selected);}
   private relativePoint(event:PointerEvent):{x:number;y:number}|null{

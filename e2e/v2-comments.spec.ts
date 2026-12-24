@@ -36,3 +36,9 @@ test('a new note can be answered, a reply can be removed, and the viewer shows t
   await page.goto(base+'#/tools/preview');page.on('dialog',dialog=>void dialog.accept());await page.locator('[data-file-input]').setInputFiles({name:'saved.pdf',mimeType:'application/pdf',buffer:bytes});
   await page.getByRole('button',{name:'Comments',exact:true}).first().click();await expect(page.locator('[data-dt-info]')).toContainText('↳ Two');await expect(page.locator('[data-dt-info]')).toContainText('↳ Yes, checked.');
 });
+
+test('the hint on the page never catches the tap that places a note',async({page})=>{
+  await page.setViewportSize({width:1100,height:688});await open(page,'annotate');await expect(page.getByRole('region',{name:/^Comments/}).getByRole('heading')).toHaveText('Comments (1)');
+  await page.getByRole('toolbar',{name:'Document tools'}).getByRole('button',{name:'Note'}).click();const hint=page.locator('.ph-toast');await expect(hint).toBeVisible();
+  const box=(await hint.boundingBox())!;await page.mouse.click(box.x+box.width/2,box.y+box.height/2);await expect(page.locator('textarea[name=editorText]')).toBeVisible();
+});

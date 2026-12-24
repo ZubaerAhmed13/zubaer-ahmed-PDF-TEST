@@ -89,3 +89,5 @@ export async function imageCanvas(file: File): Promise<HTMLCanvasElement> {
   } finally { URL.revokeObjectURL(url); }
 }
 export const canvasBlob = (canvas: HTMLCanvasElement): Promise<Blob> => new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('Could not encode the corrected image.')), 'image/png'));
+/** Photos stay small as JPEG. A picture with only black and white is smaller and cleaner as PNG. */
+export const photoBlob = (canvas: HTMLCanvasElement): Promise<Blob> => new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('Could not encode the corrected image.')), 'image/jpeg', .92));

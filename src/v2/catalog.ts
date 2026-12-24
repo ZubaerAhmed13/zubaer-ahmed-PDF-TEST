@@ -39,7 +39,6 @@ const actions:Record<string,string>={
 };
 const descriptions:Record<string,string>={
   compress:'Make a PDF smaller by compressing its photos and scans. Text and drawings stay sharp.',
-  'edit-pdf':'Replace supported existing text and images, or add text, shapes, highlights and notes. Preview changes and download an edited copy.',
   annotate:'Highlight, underline or strike out text, draw, add notes, shapes and stamps. Other PDF apps can read the comments.',
   'sign-visual':'Fill in a paper-style form with text, checkmarks and the date, and sign it with your drawn, typed or photographed signature.',
   organize:'Reorder, rotate, duplicate or delete pages, and undo changes before saving a new PDF.',
@@ -47,10 +46,26 @@ const descriptions:Record<string,string>={
   watermark:'Add text or a PNG or JPEG logo to PDF pages with size, position and opacity controls.',
   'images-to-pdf':'Turn photos (also HEIC from iPhones), scans, and Word, Excel or PowerPoint files into a PDF. Everything stays on this device.',
   'pdf-to-images':'Turn a PDF into an editable Word, Excel or PowerPoint file, or export pages as images or text. Everything stays on this device.',
-  'extract-images':'Extract supported embedded raster images, review them visually and download PNGs individually or in a ZIP.',
+  'extract-images':'Save the pictures that are inside a PDF, one by one or together in a ZIP file.',
   forms:'Fill in a form, or turn a printed form into one that people can fill in: DocFlow finds the lines and boxes for you.',
   'redact-secure':'Remove private text, pictures and drawings from a PDF for good. The rest stays sharp and selectable.',
   preview:'Read PDF pages, select text, navigate with thumbnails or a page number, and download your unchanged original.',
+  'edit-pdf':'Change the text and pictures of a PDF, or add text, shapes, highlights and notes. Your original stays as it is.',
+  split:'Take out page ranges or single pages, or cut a long PDF into parts.',
+  'remove-pages':'Delete the pages you do not need. All other pages stay exactly as they are.',
+  'extract-pages':'Save some pages of a PDF as a new PDF, in the same quality.',
+  rotate:'Turn all pages, or only some of them, and save them that way.',
+  crop:'Cut the edges of the pages. Cropping hides the edges, it does not delete what is there: use Redact for private content.',
+  'page-numbers':'Put page numbers on all pages or some of them, where you want them.',
+  'metadata-edit':'Change or remove the title, author, subject and keywords that are stored in a PDF.',
+  metadata:'See the title, author, dates, program and page count that are stored in a PDF.',
+  'text-search':'Find words in a PDF, and save all of its text as a file. Use OCR first for scans.',
+  compare:'See what changed between two versions of a PDF: new, deleted and changed words, and moved pages.',
+  'protect-pdf':'Lock a PDF with a password. It is encrypted on this device, and the password is not saved.',
+  'unlock-pdf':'Remove the password from a PDF. You need to know the password.',
+  'repair-pdf':'Rebuild a damaged PDF that does not open. Content that is missing from the file cannot be brought back.',
+  workflow:'Put several steps in a row, save them, and run them on up to 20 PDFs.',
+  batch:'Do the same step with up to 20 PDFs at once and save them one by one or as a ZIP file.',
   ocr:'Make scans and photos of text searchable, in 38 languages. The page keeps its look, and you also get the text as a file.'
 };
 export const groups = [

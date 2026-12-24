@@ -49,7 +49,8 @@ export function phoneHome(items:readonly RecentFile[],active:PhoneTab):string{
   if(active==='more')return `<section class="ph-more" aria-labelledby="ph-more-title"><h1 id="ph-more-title">More</h1><ul class="ph-rows">
     <li><button type="button" data-open-offline>${icon('offline')}<span><b>Offline and storage</b><small>Prepare DocFlow for use without internet</small></span>${icon('chevron')}</button></li>
     <li><button type="button" data-open-cloud aria-label="Cloud sync">${icon('cloud')}<span><b>Cloud sync</b><small>Favourite and recent tools only, never files</small></span>${icon('chevron')}</button></li>
-    <li><button type="button" data-open-search>${icon('search')}<span><b>Find a tool</b><small>Search by what you want to do</small></span>${icon('chevron')}</button></li></ul>
+    <li><button type="button" data-open-search>${icon('search')}<span><b>Find a tool</b><small>Search by what you want to do</small></span>${icon('chevron')}</button></li>
+    <li><a href="${import.meta.env.BASE_URL}tools/">${icon('info')}<span><b>How the tools work</b><small>Steps, short films, questions and answers</small></span>${icon('chevron')}</a></li></ul>
     <p class="ph-note">${icon('shield')}Your PDFs are processed on this device. DocFlow version 2.0.</p></section>`;
   return '<h1 class="df2-sr-only ph-only">Tools</h1>';
 }

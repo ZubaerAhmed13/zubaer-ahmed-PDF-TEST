@@ -12,24 +12,24 @@ Current release: 2.0.0, 29 tool IDs; the original 28 stable IDs are retained. Te
 | Extract pages (`extract-pages`) | [Browser coverage](../e2e/release.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
 | Organize pages (`organize`) | [Browser coverage](../e2e/organize-workspace.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
 | Rotate pages (`rotate`) | [Browser coverage](../e2e/release.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
-| Permanent redaction (`redact-secure`) | [Browser coverage](../e2e/professional-redaction-repair.spec.ts) | All pages rasterised; 15 pages/40 MiB/120 masks. Review visible output. |
+| Redact PDF (`redact-secure`) | [Browser coverage](../e2e/v2-redaction.spec.ts), [unit](../tests/redaction.test.ts) | Removes marked text, pictures and drawings; the rest stays text. No fixed page limit in this method. Marks by dragging, by word or by pattern (email, telephone, bank account, card, date). The result is read again after redaction; a page that cannot be cleaned safely becomes a picture, and the app says so. Second method: all pages as pictures (100 pages/150 MB). Review the output. |
 | Repair PDF (`repair-pdf`) | [Browser coverage](../e2e/professional-redaction-repair.spec.ts) | Supported structural corruption only; all pages post-checked, missing content not reconstructed. |
 | Crop PDF (`crop`) | [Browser coverage](../e2e/essential-utilities.spec.ts) | CropBox hides content, not redaction. |
-| Annotate PDF (`annotate`) | [Browser coverage](../e2e/essential-utilities.spec.ts) | Baked-in marks, not editable PDF comment objects. |
+| Annotate PDF (`annotate`) | [Browser coverage](../e2e/v2-comments.spec.ts) | Standard PDF annotations with replies and status. Existing notes can be edited and answered. |
 | Visual signature (`sign-visual`) | [Browser coverage](../e2e/essential-utilities.spec.ts) | Visible mark only, no certificate signature. |
 | Edit document properties (`metadata-edit`) | [Browser coverage](../e2e/essential-utilities.spec.ts) | Standard Info fields only, not hidden-data sanitisation. |
-| OCR scanned PDF (`ocr`) | [Browser coverage](../e2e/phase3-ocr-comparison.spec.ts) | English/German/mixed; selected ranges in 30-page chunks; rotation/deskew-aware Unicode overlay. Approximate word placement; review required. [R4 limits](R4_RELEASE.md). |
-| Compare PDFs (`compare`) | [Browser coverage](../e2e/phase3-ocr-comparison.spec.ts) | Heuristic text/scan page matching, moves, word changes and navigable reports; first 50 pages/document. Downscaled visual analysis; uncertain matches are marked. |
+| OCR scanned PDF (`ocr`) | [Browser coverage](../e2e/v2-ocr.spec.ts) | 38 languages, two at a time, up to 1,000 pages/150 MB. Hidden text layer over the unchanged scan. Clean print in our tests: 0 to 2.4 % wrong characters; handwriting is not supported. Review required. |
+| Compare PDFs (`compare`) | [Browser coverage](../e2e/v2-text-compare.spec.ts), [unit](../tests/phase3OcrAndComparison.test.ts) | Up to 500 pages/document. Added, deleted, changed and moved pages; word changes marked on both pages; reports and a copy of the new version with comments. Very small visual changes can be missed. |
 | Search & extract text (`text-search`) | [Browser coverage](../e2e/essential-utilities.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
 | Add page numbers (`page-numbers`) | [Browser coverage](../e2e/release.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
 | Add watermark (`watermark`) | [Browser coverage](../e2e/image-watermark.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
-| Images to PDF (`images-to-pdf`) | [Browser coverage](../e2e/release.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
+| Create PDF from pictures (`images-to-pdf`) | [Browser coverage](../e2e/v2-images-to-pdf.spec.ts), [formats](../e2e/v2-pictures.spec.ts) | JPG, PNG, WebP, HEIC, TIFF (all pages), GIF, BMP, and AVIF where the browser supports it. Finds a sheet of paper in a photo and straightens it; corners can be corrected by hand. |
 | PDF to images (`pdf-to-images`) | [Browser coverage](../e2e/color-fidelity.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
 | Extract images (`extract-images`) | [Browser coverage](../e2e/extract-images.spec.ts) | Decoded rasters, not original compressed-byte extraction. |
-| PDF forms (`forms`) | [Filling](../e2e/v2-forms.spec.ts), [new fields](../e2e/v2-form-builder.spec.ts) | Fills supported AcroForm fields and adds text, checkbox and dropdown fields (40 per run). XFA unsupported; flatten removes fields; certificate-signed PDFs cannot receive new fields. |
+| PDF forms (`forms`) | [Filling](../e2e/v2-forms.spec.ts), [new fields](../e2e/v2-form-builder.spec.ts) | Fills supported AcroForm fields. Finds lines, boxes and table cells and suggests fields; text, checkbox, radio, dropdown, list, date and signature fields (300 per run). XFA unsupported; flatten removes fields. |
 | Protect PDF (`protect-pdf`) | [Browser coverage](../e2e/encryption.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
 | Unlock PDF (`unlock-pdf`) | [Browser coverage](../e2e/encryption.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
-| Document information (`metadata`) | [Browser coverage](../e2e/input-resilience.spec.ts) | Structural/catalog limits: see [preservation baseline](R0_PRESERVATION_MATRIX.md). |
+| Document information (`metadata`) | [Unit](../tests/metadata-resilience.test.ts) | Title, author, dates, programs, version, page sizes and fonts. Encrypted files must be unlocked first. |
 | Optimize PDF (`compress`) | [Browser coverage](../e2e/professional-compression.spec.ts) | Selective eligible RGB JPEGs; complex colour/mask cases skipped. |
 | Workflow builder (`workflow`) | [Browser coverage](../e2e/workflow-builder.spec.ts) | 1–8 steps, 20 files, 50 MiB/file, 150 MiB total; presets local. |
 | Batch process PDFs (`batch`) | [Browser coverage](../e2e/batch-workspace.spec.ts) | Sequential queue; quality follows selected operation. |
@@ -65,3 +65,8 @@ Edit PDF adds actual Highlight annotation objects with comments, opacity and exp
 ## U1 page journey
 
 All 29 tools use dedicated upload/workspace pages and separate transient result pages. [Journey coverage](../e2e/page-journey.spec.ts) verifies direct links, guarded Back, retained edits, multi-output names/bytes, expired links and phone accessibility. [Release scope and acceptance](U1_RELEASE.md).
+
+
+## Pages about the tools
+
+`scripts/build-tool-pages.mjs` writes a page with its own address for every tool (`tools/<name>/`), the overview, `sitemap.xml` and `robots.txt`. The texts are in `scripts/tool-pages/content.mjs`. Update them together with the tool: [unit](../tests/toolPages.test.ts), [browser](../e2e/v2-tool-pages.spec.ts). The pictures and films in `public/guides` show the real app with invented documents and are made by `scripts/record-guides.mjs`. Never add ratings that people have not given.
