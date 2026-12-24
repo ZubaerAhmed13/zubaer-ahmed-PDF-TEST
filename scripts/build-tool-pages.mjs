@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { transform } from 'esbuild';
 import { common, groups, pages } from './tool-pages/content.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url)), dist = join(root, 'dist'), base = '/zubaer-ahmed-PDF-TEST/', site = (process.env.DOCFLOW_SITE_ORIGIN || 'https://zubaerahmed13.github.io').replace(/\/$/, '') + base;
+const root = fileURLToPath(new URL('../', import.meta.url)), dist = join(root, 'dist'), site = (process.env.DOCFLOW_SITE || 'https://docflow-pdf-tools.vercel.app').replace(/\/?$/, '/');
+// The same app is also on GitHub Pages. Both name one main address, so search engines do not see two copies.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]);
 const { code } = await transform(await readFile(join(root, 'src/v2/icons.ts'), 'utf8'), { loader: 'ts', format: 'esm' });
 const { toolIcon } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
