@@ -38,13 +38,19 @@ jobs:
             sleep 10
           done
           exit 1
-      # A small selection with real files: every full run would use several gigabytes of the monthly data allowance.
+      # Only a few key tasks, one after another. Hundreds of page loads from one computer look like an attack to Vercel,
+      # and every load counts towards the monthly data allowance.
       - name: Use the real tools on the Vercel site
         run: |
           cp -r e2e e2e-root
           grep -rl 'zubaer-ahmed-PDF-TEST' e2e-root | xargs sed -i 's#/zubaer-ahmed-PDF-TEST/#/#g'
           sed "s#'./e2e'#'./e2e-root'#" playwright.production.config.ts > playwright.vercel.config.ts
-          npx playwright test --config=playwright.vercel.config.ts --project=chromium v2-release v2-office-pdf v2-ocr v2-tool-pages v2-qpdf-security
+          npx playwright test --config=playwright.vercel.config.ts --project=chromium --workers=1 -g 'very first visit|recognises a real scan|AES-256|right tool with the right settings|every tool has a real page|crop and metadata'
+      - name: Show what Vercel answers
+        if: always()
+        run: |
+          curl -sS -o /dev/null -D - "$DOCFLOW_PRODUCTION_BASE_URL" | grep -iE '^HTTP|mitigated|cross-origin|frame|cache-control|content-type' || true
+          curl -sS -o /dev/null -D - "${DOCFLOW_PRODUCTION_BASE_URL}sw.js" | grep -iE '^HTTP|mitigated|cache-control' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
