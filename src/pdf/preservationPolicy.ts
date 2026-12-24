@@ -3,7 +3,7 @@ const pageCopy = new Set(['merge','split','remove-pages','extract-pages','organi
 const readOnly = new Set(['preview','metadata','forms-inspect','direct-edit-inspect','text-search','compare','pdf-to-images','extract-images']);
 export function preservationConsequences(tool: string, report?: DocumentInspection): string[] {
   const messages: string[] = [];
-  if (tool === 'redact-secure') messages.push('Image-only export: all original text, vectors, annotations, links, bookmarks, labels, forms, attachments, metadata and accessibility tags are removed on every page.');
+  if (tool === 'redact-secure') messages.push('Marked text, picture parts and drawings are removed from the file for good, together with comments, links and form fields in the marked areas. The rest of the document stays as it is. With “Pages as pictures”, every page becomes a picture.');
   else if (pageCopy.has(tool)) messages.push('Page-copy export: page fonts and vectors are retained. Document bookmarks, page labels, editable forms, attachments, metadata and accessibility tags are not preserved. Annotation and link references may need repair; review them in another viewer.');
   else if (readOnly.has(tool)) messages.push('Reading does not change the source PDF. Scripts, launch actions and embedded files are never executed by DocFlow previews; links are not opened automatically. Extracted text/images and comparison reports do not carry PDF structure.');
   else if (tool === 'images-to-pdf') messages.push('Creates a new PDF from image pixels. Source PDF structure is not reconstructed.');

@@ -1,7 +1,7 @@
 import type { OperationProgress, OperationResult } from './types';
 import { acquireWorkerSlot, WORKER_TIME_LIMIT_MS } from './resourceBudget';
 /** Owns one worker, one transfer and one deadline; every exit releases the slot. */
-export function taskWorker(createWorker:()=>Worker,request:{requestId:string},transfers:ArrayBuffer[],onProgress:(p:OperationProgress)=>void) {
+export function taskWorker(createWorker:()=>Worker,request:{requestId:string},transfers:ArrayBuffer[],onProgress:(p:OperationProgress)=>void,limit=WORKER_TIME_LIMIT_MS) {
   const requestId = request.requestId;
   const release = acquireWorkerSlot();
   let worker: Worker;
@@ -12,7 +12,7 @@ export function taskWorker(createWorker:()=>Worker,request:{requestId:string},tr
   const finish = ():void => {settled=true;clearTimeout(timer);worker.terminate();release();};
   const result = new Promise<OperationResult>((resolve,reject) => {
     rejectPending=reject;
-    timer=setTimeout(() => { if (!settled) {finish();reject(Error('Document processing reached the 120-second time limit. Try fewer pages or a smaller file.'));} },WORKER_TIME_LIMIT_MS);
+    timer=setTimeout(() => { if (!settled) {finish();reject(Error(`Document processing reached the ${limit/1000}-second time limit. Try fewer pages or a smaller file.`));} },limit);
     worker.addEventListener('message',(event:MessageEvent) => {
       const message=event.data;
       if (settled || message.requestId !== requestId) return;

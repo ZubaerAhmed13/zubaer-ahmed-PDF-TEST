@@ -49,8 +49,8 @@ export function mountReview(host:HTMLElement,data:ReviewData):()=>void{
   host.append(label('p',comparison.changedPages+' changed or moved page matches across '+
     comparison.pagesCompared+' compared pairs · A '+comparison.leftPages+' pages · B '+comparison.rightPages+' pages','df2-review-intro'));
   host.append(label('p',comparison.limited
-    ? 'Incomplete comparison: the selected first-page limit did not cover all pages. Page matching is heuristic; inspect uncertain results.'
-    : 'Page matching is heuristic and downscaled image comparison may miss small changes. Review uncertain results before making decisions.',
+    ? 'Only the first pages were compared. Choose “All pages” to check the whole documents.'
+    : 'Deleted words are red in the old version, new words are green in the new version. Very small visual changes can be missed.',
   'df2-review-warning'));
   const nav=label('div','','df2-review-nav'),select=document.createElement('select');
   select.setAttribute('aria-label','Compared page pairs');
@@ -91,19 +91,26 @@ export function mountReview(host:HTMLElement,data:ReviewData):()=>void{
     next.disabled=!changed.some(i=>i>index);
     detail.append(label('h3',summarize(row)));
     detail.append(label('p',row.status==='same'?'No detected differences in this pair.':'Status: '+row.status,'df2-review-intro'));
-    if(row.textLimited)detail.append(label('p','Word-level comparison was truncated at its supported limit.','df2-review-warning'));
+    if(row.textLimited)detail.append(label('p','A very long part of this page was rewritten. It is shown as replaced.','df2-review-warning'));
     const preview=comparison.previews[index];
     if(preview){
       const gallery=label('div','','df2-review-gallery');
-      gallery.append(image(preview.left,'Document A'),image(preview.right,'Document B'),image(preview.overlay,'Difference overlay'));
+      gallery.append(image(preview.left,'Old version (A)'),image(preview.right,'New version (B)'),image(preview.overlay,'All visual differences'));
       detail.append(gallery);
     }
     const differences=row.changes.filter(c=>c.kind!=='same');
     if(differences.length){
       const textChanges=label('div','','df2-review-changes');
       textChanges.append(label('strong','Text changes'));
-      differences.slice(0,40).forEach(c=>textChanges.append(label('p',c.kind+': '+c.text)));
-      if(differences.length>40)textChanges.append(label('small','Additional changes are included in the downloadable report.'));
+      let shown=0;
+      row.changes.forEach((change,at)=>{
+        const next=row.changes[at+1],before=row.changes[at-1];if(change.kind==='same'||shown>=100||change.kind==='added'&&before?.kind==='removed')return;shown++;
+        const line=label('p',''),kind=document.createElement('b'),replaced=change.kind==='removed'&&next?.kind==='added';kind.textContent=replaced?'Replaced ':change.kind==='added'?'Added ':'Removed ';line.append(kind);
+        if(change.kind==='removed'){const old=document.createElement('del');old.textContent=change.text;line.append(old);}
+        if(replaced)line.append(' with ');if(replaced||change.kind==='added'){const fresh=document.createElement('ins');fresh.textContent=replaced?next.text:change.text;line.append(fresh);}
+        textChanges.append(line);
+      });
+      if(differences.length>100)textChanges.append(label('small','Additional changes are included in the downloadable report.'));
       detail.append(textChanges);
     }
   };

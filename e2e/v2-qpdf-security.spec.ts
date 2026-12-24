@@ -63,7 +63,7 @@ for (const damage of ['wrong-startxref', 'missing-xref'] as const) {
     await page.locator('[data-file-input]').setInputFiles({name:damage+'.pdf',mimeType:'application/pdf',buffer:repairCorpus(damage)});
     await page.locator('[data-run]').click();
     const bytes=await resultBytes(page);
-    await expect(page.locator('.df2-review-warning')).toContainText(/warning/i);
+    await expect(page.locator('.df2-review-warning')).toContainText('The file was damaged');
     const doc=await getDocument({
       data:new Uint8Array(bytes),stopAtErrors:true,
       standardFontDataUrl:new URL('../node_modules/pdfjs-dist/standard_fonts/',import.meta.url).pathname,

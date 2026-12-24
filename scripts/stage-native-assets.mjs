@@ -35,5 +35,7 @@ async function stage(){
   await writeFile(path.join(fontDir,'DocFlowSourceSans.ttf'),woffToSfnt(await readFile(path.join(root,'public/fonts/DocFlowSans.woff'))));
   await copyFile(path.join(root,'node_modules/@embedpdf/pdfium/LICENSE'),path.join(licenseDir,'embedpdf-MIT.txt'));
   await copyFile(path.join(root,'node_modules/@embedpdf/pdfium/LICENSE.pdfium'),path.join(licenseDir,'pdfium-third-party.txt'));
+  await writeFile(path.join(licenseDir,'libheif-LGPL-3.0.txt'),'HEIC pictures are read with libheif (strukturag/libheif, LGPL-3.0) and libde265 (strukturag/libde265, LGPL-3.0),\ncompiled by libheif-js 1.23.7. DocFlow loads them as a separate, unmodified file (assets/libheif-bundle-*.js) that can be replaced.\nSource code: https://github.com/strukturag/libheif, https://github.com/strukturag/libde265 and https://github.com/catdad-experiments/libheif-js\n\n'+await readFile(path.join(root,'node_modules/libheif-js/libheif-wasm/LICENSE'),'utf8'));
+  await copyFile(path.join(root,'node_modules/utif2/LICENSE'),path.join(licenseDir,'utif2-MIT.txt'));
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))await stage();

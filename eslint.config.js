@@ -29,6 +29,13 @@ export default tseslint.config(
     }
   },
   {
+    files: ['scripts/tool-pages/page.js', 'scripts/record-guides.mjs'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      globals: { ...globals.browser, ...globals.node }
+    }
+  },
+  {
     files: ['public/office-worker.js'],
     languageOptions: {
       ecmaVersion: 2022,

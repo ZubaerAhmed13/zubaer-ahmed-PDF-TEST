@@ -6,6 +6,7 @@ import {
   PDFString,
   PDFArray,
   PDFNumber,
+  PDFRef,
   degrees,
   rgb,
 } from "pdf-lib";
@@ -25,6 +26,7 @@ import {
 import type { InputFile, OperationResult } from "./types";
 import { PdfOperationError } from "./errors";
 import { drawFillMark, writeMarkup } from "./markup";
+import { readThreads, writeThreads } from "./commentThreads";
 import { inspectNativeHighlights, removeAnnotationReferences, writeNativeHighlight } from "./nativeHighlights";
 
 const name = (value: string): PDFName => PDFName.of(value);
@@ -79,7 +81,13 @@ function inspectDocument(doc: PDFDocument): {
         item = doc.context.lookup(ref);
       if (
         !(item instanceof PDFDict) ||
-        item.get(name("Subtype"))?.toString() !== "/Text"
+        item.get(name("Subtype"))?.toString() !== "/Text" ||
+        // Answers belong to their comment and are listed with it.
+        item.has(name("IRT")) ||
+        // Hidden, protected and layered notes stay exactly as they are.
+        item.has(name("OC")) ||
+        (item.lookup(name("F")) instanceof PDFNumber &&
+          ((item.lookup(name("F")) as PDFNumber).asNumber() & 0b11100010) !== 0)
       )
         continue;
       const rect = item.lookup(name("Rect"));
@@ -121,8 +129,8 @@ export async function inspectDirectEdit(
 ): Promise<OperationResult> {
   if (!files[0]) throw new Error("Choose a PDF first.");
   const doc = await PDFDocument.load(files[0].buffer, { updateMetadata: false });
-  const { frames, objects, preservedHighlights } = inspectDocument(doc);
-  const onPage = (o: EditObject): boolean => o.kind === 'native-highlight' || isMarkup(o.kind);
+  const { frames, objects, preservedHighlights } = inspectDocument(doc), threads = readThreads(doc);
+  const onPage = (o: EditObject): boolean => o.kind === 'native-highlight' || o.kind === 'comment' || isMarkup(o.kind);
   const highlights = objects.filter(onPage);
   const editableHighlights = options.limitHighlights === true ? highlights.slice(0, MAX_EDIT_OBJECTS) : highlights;
   const overlayIds = new Set(editableHighlights.map(o => o.originalId!));
@@ -132,7 +140,7 @@ export async function inspectDirectEdit(
   removeAnnotationReferences(doc, overlayIds);
   return {
     outputs: overlayIds.size ? [{ name: 'editor-preview.pdf', type: 'application/pdf', buffer: (await doc.save()).slice().buffer }] : [],
-    info: { frames: JSON.stringify(frames), comments: JSON.stringify(annotations), preservedHighlights:preservedHighlights+highlights.length-editableHighlights.length,hasSignatures:hasSignatures(doc) },
+    info: { frames: JSON.stringify(frames), comments: JSON.stringify(annotations), threads: JSON.stringify(threads), preservedHighlights:preservedHighlights+highlights.length-editableHighlights.length,hasSignatures:hasSignatures(doc) },
   };
 }
 export function checkText(text: string, supported?: Set<number>): void {
@@ -339,6 +347,24 @@ async function applyEdits(
         borderWidth: o.kind === "highlight" ? 0 : 1,
       });
     }
+  }
+  const author = (plan.author ?? "").trim().slice(0, 80);
+  if (author || plan.threads) {
+    const refs = new Map<string, PDFRef>();
+    const created = new Set(plan.objects.filter((o) => !o.originalId).map((o) => o.id));
+    doc.getPages().forEach((page, index) => {
+      for (const ref of page.node.Annots()?.asArray() ?? []) {
+        const item = doc.context.lookup(ref);
+        if (!(ref instanceof PDFRef) || !(item instanceof PDFDict)) continue;
+        refs.set(`${index}:${ref}`, ref);
+        const id = decode(item.lookup(name("NM")));
+        if (!created.has(id)) continue;
+        refs.set(id, ref);
+        if (author) item.set(name("T"), PDFHexString.fromText(author));
+      }
+    });
+    const removedThreads = Object.fromEntries(Object.entries(plan.threads ?? {}).filter(([id]) => !removed.has(id) && (refs.has(id) || !id.startsWith("v2-"))));
+    writeThreads(doc, removedThreads, author || "DocFlow", (id) => refs.get(id));
   }
   for (const [pageNumber, rect] of Object.entries(plan.crops)) {
     const frame = frames[Number(pageNumber) - 1];

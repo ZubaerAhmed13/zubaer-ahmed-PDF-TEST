@@ -114,7 +114,7 @@ test('redaction marks every match of a word and removes it from the result',asyn
   await open(page,'redact-secure',2);await page.getByLabel('Find text to redact').fill('garden');await page.getByRole('button',{name:'Mark every match'}).click();await expect(page.locator('[data-redact-count]')).toContainText('4 areas · 2 on page 1');
   await page.getByRole('button',{name:'Mark every match'}).click();await expect(page.locator('[data-redact-error]')).toContainText('already marked');
   await page.getByRole('button',{name:'Undo area change'}).click();await expect(page.locator('[data-redact-count]')).toContainText('0 areas');await page.getByRole('button',{name:'Redo area change'}).click();await audit(page);
-  await page.locator('[name=confirmRasterization]').check();const saved=await result(page);expect(saved.includes('garden')).toBe(false);expect((await PDFDocument.load(saved)).getPageCount()).toBe(2);
+  const saved=await result(page);expect(saved.includes('garden')).toBe(false);expect((await PDFDocument.load(saved)).getPageCount()).toBe(2);
 });
 test('an item added straight after turning the page lands on the new page and stays selected',async({page})=>{
   await page.setViewportSize({width:1360,height:850});await open(page,'annotate',2);await expect(page.locator('[data-run]')).toBeEnabled();

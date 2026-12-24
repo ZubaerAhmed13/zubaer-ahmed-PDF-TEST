@@ -161,3 +161,18 @@ test('changing photo settings during phone preview discards the stale correction
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice']).analyze();
   expect(audit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
 });
+
+test('the sheet in a photo is found and straightened with one click, and a corner can be dragged',async({page})=>{
+  await page.goto('/zubaer-ahmed-PDF-TEST/#/tools/images-to-pdf');await expect(page.locator('[data-file-input]')).toBeVisible();
+  const draw=(sheet:boolean)=>page.evaluate(sheet=>{const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;const c=canvas.getContext('2d')!;c.fillStyle='#6d4a30';c.fillRect(0,0,600,800);if(sheet){c.fillStyle='#f6f4ee';c.beginPath();c.moveTo(120,90);c.lineTo(500,150);c.lineTo(450,720);c.lineTo(80,640);c.fill();c.fillStyle='#2050c0';c.fillRect(200,300,150,40);}return canvas.toDataURL('image/png').split(',')[1]!;},sheet);
+  const files=[];for(const [name,sheet]of [['page.png',true],['table.png',false]] as const)files.push({name,mimeType:'image/png',buffer:Buffer.from(await draw(sheet),'base64')});
+  await page.locator('[data-file-input]').setInputFiles(files);await page.getByRole('button',{name:'Find the paper and straighten it'}).click();
+  await expect(page.locator('[data-scan-auto-status]')).toHaveText('1 of 2 photos straightened. Set the corners yourself for: table.png.');await expect(page.getByAltText('Corrected scan preview')).toBeVisible();
+  const corner=()=>page.locator('[data-corner="0x"]').inputValue();expect(Math.abs(Number(await corner())-20)).toBeLessThan(2);
+  // The table is gone: the corners of the straightened picture are paper.
+  const edge=()=>page.getByAltText('Corrected scan preview').evaluate(async(img:HTMLImageElement)=>{await img.decode();const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;const c=canvas.getContext('2d')!;c.drawImage(img,0,0);return [[3,3],[canvas.width-4,3],[canvas.width-4,canvas.height-4],[3,canvas.height-4]].map(([x,y])=>c.getImageData(x!,y!,1,1).data[2]!);});
+  for(const blue of await edge())expect(blue).toBeGreaterThan(200);
+  const dot=page.locator('.scan-corner-dot').first();await dot.evaluate(node=>node.scrollIntoView({block:'center'}));const box=(await dot.boundingBox())!;await page.mouse.move(box.x+15,box.y+15);await page.mouse.down();await page.mouse.move(box.x-5,box.y+5,{steps:4});await page.mouse.up();
+  await expect.poll(async()=>Number(await corner())).toBeLessThan(18);await expect(page.locator('[data-scan-status]')).toContainText('Correction applied');
+  await page.locator('[data-run]').click();await expect(page.locator('.df2-output')).toBeVisible();
+});

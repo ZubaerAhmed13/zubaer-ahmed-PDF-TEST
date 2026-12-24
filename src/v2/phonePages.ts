@@ -39,7 +39,7 @@ export class PhonePages{
   private ratio=1.4142;
   /** Page width before zooming: the whole screen on phones, a comfortable reading width on large screens. */
   private get base():number{
-    const wide=this.stage.clientWidth>740,style=getComputedStyle(this.stage),width=wide?Math.min(this.stage.clientWidth-Math.max(32,parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)),1100):this.stage.clientWidth;
+    const wide=this.stage.clientWidth>740,style=getComputedStyle(this.stage),room=parseFloat(style.paddingLeft)+parseFloat(style.paddingRight),width=wide?Math.min(this.stage.clientWidth-Math.max(32,room),1100):this.stage.clientWidth-(room>40?room:0);
     return Math.max(120,this.fit==='page'?Math.min(width,(this.stage.clientHeight-24)/this.ratio):width);
   }
   private size():void{this.host.style.setProperty('--ph-width',Math.round(this.base*this.zoom)+'px');}

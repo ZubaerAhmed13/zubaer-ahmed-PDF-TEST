@@ -1,14 +1,14 @@
 import {renderedPage} from '../pdf/render';
-import {MAX_NEW_FIELDS,validateNewFields,type NewFieldType,type NewFormField} from '../pdf/formFieldDefinitions';
+import {MAX_NEW_FIELDS,newFieldTypes,validateNewFields,type NewFieldType,type NewFormField} from '../pdf/formFieldDefinitions';
 
 export type BuilderField=NewFormField&{id:number};
 export type FormBuilderDraft={fields:BuilderField[];nextId:number;selected:number|null};
 export const createFormBuilderDraft=():FormBuilderDraft=>({fields:[],nextId:1,selected:null});
 
-const labels:Record<NewFieldType,string>={text:'Text field',checkbox:'Checkbox',dropdown:'Dropdown'};
+const labels:Record<NewFieldType,string>={text:'Text field',checkbox:'Checkbox',radio:'Radio button',dropdown:'Dropdown',list:'List',date:'Date',signature:'Signature'};
 // Points on the displayed page, so a checkbox stays square on any paper size.
-const defaults:Record<NewFieldType,[number,number]>={text:[200,24],checkbox:[18,18],dropdown:[160,24]};
-const MIN_POINTS=12;
+const defaults:Record<NewFieldType,[number,number]>={text:[200,24],checkbox:[18,18],radio:[18,18],dropdown:[160,24],list:[160,60],date:[110,24],signature:[200,48]};
+const MIN_POINTS=8;
 const round=(value:number)=>Math.round(value*10)/10;
 const clamp=(value:number,min:number,max:number)=>Math.min(Math.max(value,min),Math.max(min,max));
 type Geometry='left'|'top'|'width'|'height';
@@ -20,17 +20,20 @@ export class V2FormBuilder{
   private status=document.createElement('p');
   private list=document.createElement('div');
   private actions=document.createElement('div');
+  private find_=document.createElement('button');
+  private note='';
   private drag:Drag|null=null;
   private page=0;
   private points={width:595,height:842};
   private active=false;
   constructor(private host:HTMLElement,private canvas:HTMLCanvasElement,paper:HTMLElement,private draft:FormBuilderDraft,
-    private pageCount:number,private takenNames:()=>readonly string[],private changed:()=>void,private jump:(page:number)=>Promise<void>,private busy:()=>boolean){
-    const intro=document.createElement('p');intro.textContent='Add a field, then drag it into place on the page. You can also use the arrow keys, or type an exact position below.';
+    private pageCount:number,private takenNames:()=>readonly string[],private changed:()=>void,private jump:(page:number)=>Promise<void>,private busy:()=>boolean,private detect?:()=>Promise<NewFormField[]>){
+    const intro=document.createElement('p');intro.textContent='Let DocFlow find the lines, boxes and table cells of a printed form, or add fields yourself. Drag a field into place, use the arrow keys, or type an exact position.';
     this.actions.className='df2-builder-add';this.actions.setAttribute('role','group');this.actions.setAttribute('aria-label','Add a form field');
-    for(const type of ['text','checkbox','dropdown'] as const){const button=document.createElement('button');button.type='button';button.textContent='+ '+labels[type];button.dataset.addField=type;button.addEventListener('click',()=>this.add(type));this.actions.append(button);}
+    for(const type of newFieldTypes){const button=document.createElement('button');button.type='button';button.textContent='+ '+labels[type];button.dataset.addField=type;button.addEventListener('click',()=>this.add(type));this.actions.append(button);}
+    this.find_.type='button';this.find_.dataset.detectFields='';this.find_.className='df2-builder-find';this.find_.textContent='Find fields automatically';this.find_.hidden=!detect;this.find_.addEventListener('click',()=>void this.detectAll());
     this.status.dataset.builderStatus='';this.status.setAttribute('role','status');this.status.setAttribute('aria-live','polite');
-    this.list.dataset.builderList='';host.className='df2-form-builder';host.replaceChildren(intro,this.actions,this.status,this.list);
+    this.list.dataset.builderList='';host.className='df2-form-builder';host.replaceChildren(intro,this.find_,this.actions,this.status,this.list);
     this.overlay.className='df2-builder-overlay';this.overlay.setAttribute('role','group');this.overlay.setAttribute('aria-label','New form fields on this page');this.overlay.hidden=true;paper.append(this.overlay);
     this.overlay.addEventListener('pointerdown',this.down);this.overlay.addEventListener('pointermove',this.move);this.overlay.addEventListener('pointerup',this.end);this.overlay.addEventListener('pointercancel',this.end);
     canvas.addEventListener('docflow-page-rendered',this.rendered);
@@ -68,9 +71,22 @@ export class V2FormBuilder{
     let number=1;while(taken.has(labels[type]+' '+number))number++;
     const width=round(Math.min(80,defaults[type][0]/this.points.width*100)),height=round(Math.min(50,defaults[type][1]/this.points.height*100));
     const below=this.draft.fields.filter(field=>field.page===this.page).reduce((bottom,field)=>Math.max(bottom,field.top+field.height+1.5),10);
-    const field:BuilderField={id:this.draft.nextId++,type,name:labels[type]+' '+number,page:this.page,left:10,top:round(below+height<=100?below:10),width,height,required:false,...(type==='dropdown'?{choices:['Option 1','Option 2']}:{})};
+    const field:BuilderField={id:this.draft.nextId++,type,name:labels[type]+' '+number,page:this.page,left:10,top:round(below+height<=100?below:10),width,height,required:false,...(type==='dropdown'||type==='list'?{choices:['Option 1','Option 2']}:{}),...(type==='radio'?{choice:'Answer 1'}:{})};
+    // A new radio button joins the group that is selected.
+    const chosen=this.find(this.draft.selected);if(type==='radio'&&chosen?.type==='radio'&&chosen.page===this.page){const group=this.draft.fields.filter(other=>other.type==='radio'&&other.name===chosen.name);let next=group.length+1;while(group.some(other=>other.choice==='Answer '+next))next++;Object.assign(field,{name:chosen.name,choice:'Answer '+next,width:chosen.width,height:chosen.height,left:chosen.left,top:round(clamp(chosen.top+chosen.height+1.5,0,100-chosen.height))});}
     this.draft.fields.push(field);this.draft.selected=field.id;this.changed();this.paintList();this.paintOverlay();
     const input=this.list.querySelector<HTMLInputElement>('details[open] [data-builder-name]');input?.focus();input?.select();
+  }
+  private async detectAll():Promise<void>{
+    if(this.busy()||this.find_.disabled||!this.detect)return;this.find_.disabled=true;this.status.textContent='Looking for fields…';
+    try{
+      const found=await this.detect(),names=new Set([...this.takenNames(),...this.draft.fields.map(field=>field.name)]);if(!this.host.isConnected)return;
+      // Places that already have a new field are left alone, so the button can be used again.
+      const fresh=found.filter(field=>!this.draft.fields.some(other=>other.page===field.page&&Math.min(other.left+other.width,field.left+field.width)-Math.max(other.left,field.left)>.3&&Math.min(other.top+other.height,field.top+field.height)-Math.max(other.top,field.top)>.2)).slice(0,MAX_NEW_FIELDS-this.draft.fields.length);
+      for(const field of fresh){let name=field.name;for(let i=2;names.has(name);i++)name=`${field.name.slice(0,74)} ${i}`;names.add(name);this.draft.fields.push({...field,name,id:this.draft.nextId++});}
+      this.note=fresh.length?`Found ${fresh.length} ${fresh.length===1?'place':'places'} to fill in. Check them and remove what you do not need.`:found.length?'All places that were found already have a field.':'No lines or boxes to fill in were found. Scans have none: add the fields yourself.';
+      if(fresh.length){this.draft.selected=null;this.changed();}this.paintList();this.paintOverlay();if(fresh.length&&fresh.every(field=>field.page!==this.page))void this.jump(fresh[0]!.page);
+    }catch(error){this.note=error instanceof Error?error.message:'The form could not be read.';this.paintList();}finally{this.find_.disabled=false;}
   }
   private remove(id:number):void{
     if(this.busy())return;const index=this.draft.fields.findIndex(field=>field.id===id);if(index<0)return;
@@ -95,7 +111,7 @@ export class V2FormBuilder{
     card.querySelector('summary')!.textContent=this.summary(field);
     for(const key of ['left','top','width','height'] as const){const input=card.querySelector<HTMLInputElement>(`[data-builder-${key}]`);if(input&&input!==document.activeElement)input.value=String(field[key]);}
   }
-  private summary(field:BuilderField):string{return (field.name.trim()||'Unnamed')+' · '+labels[field.type]+' · Page '+field.page+(field.required?' · Required':'');}
+  private summary(field:BuilderField):string{return (field.name.trim()||'Unnamed')+(field.type==='radio'?': '+(field.choice||'…'):'')+' · '+labels[field.type]+' · Page '+field.page+(field.required?' · Required':'');}
   private describe(field:BuilderField):string{return (field.name.trim()||'Unnamed')+', '+labels[field.type].toLowerCase()+'. Arrow keys move it, Shift with arrow keys resizes it, Delete removes it.';}
   private paintOverlay():void{
     if(!this.active||!this.page)return;
@@ -150,7 +166,7 @@ export class V2FormBuilder{
   }
   private paintList():void{
     const count=this.draft.fields.length;
-    this.status.textContent=count?count+(count===1?' new field':' new fields')+' · up to '+MAX_NEW_FIELDS+' per run':'No new fields yet.';
+    this.status.textContent=(this.note?this.note+' ':'')+(count?count+(count===1?' new field':' new fields')+' · up to '+MAX_NEW_FIELDS+' per run':this.note?'':'No new fields yet.');this.note='';
     for(const button of this.actions.querySelectorAll('button'))button.disabled=count>=MAX_NEW_FIELDS;
     this.list.replaceChildren(...this.draft.fields.map(field=>{
       const body=document.createElement('div'),card=document.createElement('details');body.className='df2-builder-fields';card.dataset.field=String(field.id);card.open=field.id===this.draft.selected;
@@ -161,7 +177,8 @@ export class V2FormBuilder{
       const grid=document.createElement('div');grid.className='df2-builder-grid';
       grid.append(this.number(field,'left','From left (%)',0,100),this.number(field,'top','From top (%)',0,100),this.number(field,'width','Width (%)',1,100),this.number(field,'height','Height (%)',1,100));
       card.append(summary,body);body.append(this.control('Field name',name),this.number(field,'page','Page',1,this.pageCount),grid);
-      if(field.type==='dropdown'){const choices=document.createElement('textarea');choices.rows=3;choices.value=(field.choices??[]).join('\n');choices.addEventListener('input',()=>{field.choices=choices.value.split(/\r?\n/).map(choice=>choice.trim());this.changed();});body.append(this.control('Choices, one per line',choices));}
+      if(field.type==='radio'){const answer=document.createElement('input');answer.type='text';answer.maxLength=60;answer.autocomplete='off';answer.value=field.choice??'';answer.dataset.builderChoice='';answer.addEventListener('input',()=>{field.choice=answer.value;this.changed();this.sync(field);});body.append(this.control('Answer of this button',answer));const hint=document.createElement('p');hint.textContent='Buttons with the same field name belong together: only one of them can be chosen.';body.append(hint);}
+      if(field.type==='dropdown'||field.type==='list'){const choices=document.createElement('textarea');choices.rows=3;choices.value=(field.choices??[]).join('\n');choices.addEventListener('input',()=>{field.choices=choices.value.split(/\r?\n/).map(choice=>choice.trim());this.changed();});body.append(this.control('Choices, one per line',choices));}
       const check=(label:string,value:boolean,set:(on:boolean)=>void)=>{const node=document.createElement('label'),input=document.createElement('input');node.className='df2-check';input.type='checkbox';input.checked=value;input.addEventListener('change',()=>{set(input.checked);this.changed();this.sync(field);});node.append(input,label);body.append(node);};
       if(field.type==='text')check('Allow several lines',field.multiline===true,on=>{field.multiline=on;});
       check('Required',field.required,on=>{field.required=on;});

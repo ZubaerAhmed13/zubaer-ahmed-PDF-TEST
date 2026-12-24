@@ -28,11 +28,13 @@ await copyRequired(join(modules, 'tesseract.js', 'dist', 'worker.min.js'), '.');
 const coreFiles = (await files(join(modules, 'tesseract.js-core'))).filter(p => /tesseract-core.*\.(?:wasm|js)$/.test(basename(p)));
 if (coreFiles.length < 8) throw Error('Missing expected OCR WebAssembly core variants.');
 for (const source of coreFiles) await copyRequired(source, 'core');
-for (const language of ['eng', 'deu']) {
+const languages = (await readdir(join(modules, '@tesseract.js-data'), { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
+if (languages.length < 38) throw Error('Missing packaged OCR language models.');
+for (const language of languages) {
   const sources = await files(join(modules, '@tesseract.js-data', language));
-  const gz = sources.find(p => basename(p) === language + '.traineddata.gz');
+  const gz = sources.find(p => basename(p) === language + '.traineddata.gz' && p.includes('best_int'));
   if (!gz) throw Error('Missing packaged offline OCR language model: ' + language);
   // Plain model paths avoid hosts that serve .gz as HTTP Content-Encoding and decode it implicitly.
   await writeFile(join(output, 'lang', language + '.traineddata'), gunzipSync(await readFile(gz)));
 }
-console.log('Staged same-origin OCR worker, WebAssembly core and two language models.');
+console.log('Staged same-origin OCR worker, WebAssembly core and ' + languages.length + ' language models.');

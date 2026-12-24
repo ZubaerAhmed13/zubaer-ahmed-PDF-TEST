@@ -24,7 +24,7 @@ describe('R5 document inspection and export consequences', () => {
     expect(preservationConsequences('merge', report).join(' ')).toMatch(/bookmarks.*labels.*forms.*attachments/i);
     expect(preservationConsequences('rotate', report).join(' ')).toMatch(/preserve.*active content/i);
     expect(preservationConsequences('rotate', report).join(' ')).toMatch(/invalidat.*signature/i);
-    expect(preservationConsequences('redact-secure', report).join(' ')).toMatch(/image.only.*text.*tags/i);
+    expect(preservationConsequences('redact-secure', report).join(' ')).toMatch(/removed from the file for good.*pages as pictures/i);
     expect(preservationConsequences('preview', report).join(' ')).toMatch(/never executed/i);
   });
   it('rejects malformed and budget-exceeding inputs instead of reporting clean', async () => {

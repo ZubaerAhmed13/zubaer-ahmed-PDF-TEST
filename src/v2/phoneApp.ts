@@ -49,7 +49,8 @@ export function phoneHome(items:readonly RecentFile[],active:PhoneTab):string{
   if(active==='more')return `<section class="ph-more" aria-labelledby="ph-more-title"><h1 id="ph-more-title">More</h1><ul class="ph-rows">
     <li><button type="button" data-open-offline>${icon('offline')}<span><b>Offline and storage</b><small>Prepare DocFlow for use without internet</small></span>${icon('chevron')}</button></li>
     <li><button type="button" data-open-cloud aria-label="Cloud sync">${icon('cloud')}<span><b>Cloud sync</b><small>Favourite and recent tools only, never files</small></span>${icon('chevron')}</button></li>
-    <li><button type="button" data-open-search>${icon('search')}<span><b>Find a tool</b><small>Search by what you want to do</small></span>${icon('chevron')}</button></li></ul>
+    <li><button type="button" data-open-search>${icon('search')}<span><b>Find a tool</b><small>Search by what you want to do</small></span>${icon('chevron')}</button></li>
+    <li><a href="${import.meta.env.BASE_URL}tools/">${icon('info')}<span><b>How the tools work</b><small>Steps, short films, questions and answers</small></span>${icon('chevron')}</a></li></ul>
     <p class="ph-note">${icon('shield')}Your PDFs are processed on this device. DocFlow version 2.0.</p></section>`;
   return '<h1 class="df2-sr-only ph-only">Tools</h1>';
 }
@@ -67,7 +68,7 @@ export const viewerButtons=():string=>`<div class="df2-viewer-actions" role="gro
 export function workToolbar(id:string):string{
   const content=id==='preview'?tool('go:edit-pdf','edit','Edit')+tool('go:annotate','note','Comment')+tool('go:sign-visual','sign','Fill & Sign')+tool('go:organize','organize','Organize')+tool('go:pdf-to-images','export','Export')+tool('all-tools','tools','All tools')
     :isEditor(id)?`<div class="ph-group" data-group="edit">${tool('source','editText','Edit text','aria-pressed="false"')+tool('add:text','addText','Add text')+tool('image','image','Image')+tool('group:comment','note','Comment')}</div>`
-      +`<div class="ph-group" data-group="comment">${tool('group:edit','edit','Edit')+tool('add:native-highlight','highlight','Highlight')+tool('add:underline','underline','Underline')+tool('add:strikeout','strike','Strike out')+tool('add:ink','draw','Draw')+tool('shapes','shape','Shapes')+tool('add:comment','note','Note')+tool('stamps','stamp','Stamp')}</div>`
+      +`<div class="ph-group" data-group="comment">${tool('group:edit','edit','Edit')+tool('add:native-highlight','highlight','Highlight')+tool('add:underline','underline','Underline')+tool('add:strikeout','strike','Strike out')+tool('add:ink','draw','Draw')+tool('shapes','shape','Shapes')+tool('add:comment','note','Note')+tool('stamps','stamp','Stamp')+tool('comments','comments','All comments')}</div>`
     :id==='sign-visual'?tool('signature','sign','Signature')+tool('initials','initials','Initials')+tool('add:text','addText','Text')+tool('add:check','check','Check')+tool('add:cross','close','Cross')+tool('add:dot','dot','Dot')+tool('date','calendar','Date')+tool('shapes','shape','Shapes')
     :id==='organize'?tool('page:insert','plus','Insert')+tool('page:extract','pages','Extract','disabled')+tool('page:rotate','rotate','Rotate','disabled')+tool('page:up','left','Earlier','disabled')+tool('page:down','right','Later','disabled')+tool('page:copy','copy','Duplicate','disabled')+tool('page:remove','trash','Delete','disabled')+tool('page:view','eye','View','disabled')
     :'';

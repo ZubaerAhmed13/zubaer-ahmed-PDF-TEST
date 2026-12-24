@@ -20,7 +20,11 @@ async function walk(directory) {
 const allFiles = await walk(DIST);
 const cacheable = allFiles
   .map((absolute) => relative(DIST, absolute).split(sep).join('/'))
-  .filter((path) => path !== 'sw.js' && path !== 'offline-manifest.json' && !path.endsWith('.map') && !path.startsWith('ocr/') && !path.startsWith('office/') && !path.startsWith('office-fonts/'))
+  .filter((path) => path !== 'sw.js' && path !== 'offline-manifest.json' && !path.endsWith('.map') && !path.startsWith('ocr/') && !path.startsWith('office/') && !path.startsWith('office-fonts/')
+    // The HEIC reader is large and only stored when somebody opens such a picture.
+    && !path.startsWith('assets/libheif-bundle')
+    // Pages about the tools are read online; the app itself needs none of them.
+    && !path.startsWith('tools/') && !path.startsWith('guides/') && path !== 'sitemap.xml' && path !== 'robots.txt')
   .sort();
 
 const hash = createHash('sha256');
@@ -138,6 +142,12 @@ self.addEventListener('fetch', (event) => {
   // Setup validates exact bytes before publishing to a cache. Do not pre-cache its unverified response.
   if (request.headers?.get('X-DocFlow-Prepare') === '1') {
     event.respondWith(fetch(request));
+    return;
+  }
+
+  // The pages about the tools have their own addresses. Everything else is the app.
+  if (url.pathname.startsWith(new URL('./tools/', self.registration.scope).pathname) || url.pathname.startsWith(new URL('./guides/', self.registration.scope).pathname)) {
+    event.respondWith(fetch(request).catch(async () => request.mode === 'navigate' ? (await matchStatic(new URL('./', self.registration.scope))) || Response.error() : Response.error()));
     return;
   }
 

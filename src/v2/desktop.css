@@ -69,9 +69,10 @@
 
   .df2-pane-title{position:sticky;top:0;z-index:4;min-height:49px;padding:8px 10px 8px 18px;background:#fff;border-bottom:0;font-size:15px;gap:8px}
   .df2-pane-title>:first-child{flex:1;min-width:0}
-  .df2-pane-title .df2-crumbs{gap:7px;font-size:14px}.df2-crumbs a{font-weight:600}
+  .df2-pane-title .df2-crumbs{gap:7px;font-size:14px}.df2-pane-title .df2-crumbs span:last-child{overflow:hidden;text-overflow:ellipsis}.df2-crumbs a{font-weight:600}
   .df2-pane-title .df2-close-options,.dt-x{display:grid;place-items:center;flex:0 0 31px;width:31px;height:31px;padding:0;border:0;border-radius:7px;background:transparent;color:inherit}
   :is(.df2-close-options,.dt-x):hover{background:#eceef3}:is(.df2-close-options,.dt-x) .df2-svg{font-size:17px}
+  .df2-find{position:absolute;z-index:24;right:22px;top:12px;width:min(400px,calc(100% - 110px));padding:4px 4px 4px 6px;border:1px solid var(--dt-line);border-radius:12px;box-shadow:0 8px 28px #1a244226}.df2-find input{height:36px;font-size:14px}
   .df2-inspector-caption{padding-top:0;margin:0 0 6px}.df2-inspector-help{order:90}.df2-inspector>.df2-work-actions{order:99}
   .df2-inspector .df2-work-actions{position:sticky;bottom:0;margin-top:auto;padding:12px 16px;border-top:1px solid var(--dt-line);background:#fff;z-index:3}
   .df2-inspector .df2-work-actions button{flex:1}
@@ -123,7 +124,7 @@
 
   /* Start page */
   .df2-home{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:calc(100dvh - var(--dt-top));align-content:start;background:#fff}
-  .df2-home>:is(.df2-hero,.df2-principles),.df2-home~.df2-footer{display:none}
+  .df2-home>:is(.df2-hero,.df2-principles){display:none}
   .dt-nav{grid-row:1/5;position:sticky;top:var(--dt-top);align-self:start;height:calc(100dvh - var(--dt-top));padding:14px 10px;border-right:1px solid var(--dt-line);overflow-y:auto;display:flex;flex-direction:column;gap:16px}
   .dt-nav h2{margin:0 0 4px;padding:0 12px;font-size:12px;font-weight:750;color:#56637b}
   .dt-nav :is(a,button){display:flex;align-items:center;gap:11px;width:100%;min-height:36px;padding:5px 12px;border:0;border-radius:8px;background:transparent;color:inherit;font-size:14px;font-weight:550;text-align:left}

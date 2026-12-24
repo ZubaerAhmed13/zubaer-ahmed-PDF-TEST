@@ -102,7 +102,7 @@ it('reimports, updates and deletes supported native marks without baking their o
     const deleted = await PDFDocument.load((await applyDirectEdit([source], { plan })).outputs[0]!.buffer);
     expect(deleted.getPage(0).node.Annots()!.size()).toBe(1);
 });
-it('preserves unsupported, locked, hidden, threaded, layered and malformed highlights without offering them as editable', async () => {
+it('preserves unsupported, locked, hidden, layered and malformed highlights, and lets an answered highlight be edited', async () => {
     const doc = await PDFDocument.create(), page = doc.addPage([400, 500]);
     const base = { Type: 'Annot', Subtype: 'Highlight', Rect: [40, 300, 140, 325], QuadPoints: [40, 325, 140, 325, 40, 300, 140, 300], C: [1, 1, 0], Contents: PDFHexString.fromText('Preserve me') };
     const refs = [
@@ -113,8 +113,8 @@ it('preserves unsupported, locked, hidden, threaded, layered and malformed highl
     for (const ref of refs)
         page.node.addAnnot(ref);
     const file = input(await doc.save()), inspected = await inspectDirectEdit([file]);
-    expect(JSON.parse(String(inspected.info!.comments))).toEqual([]);
-    expect(inspected.info!.preservedHighlights).toBe(8);
+    expect((JSON.parse(String(inspected.info!.comments)) as { originalId: string }[]).map(item => item.originalId)).toEqual([`0:${refs[0]}`]);
+    expect(inspected.info!.preservedHighlights).toBe(7);
     const result = await PDFDocument.load((await applyDirectEdit([file], { plan: emptyPlan() })).outputs[0]!.buffer);
     expect(result.getPage(0).node.Annots()!.size()).toBe(refs.length);
     for (const ref of refs)

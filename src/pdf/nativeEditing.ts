@@ -93,7 +93,7 @@ export async function applyEditorChanges(files:InputFile[],options:Record<string
   const plan=options.plan as EditPlan;
   if(!plan?.source?.edits.length)return applyDirectEdit(files,options);
   const native=await previewNativeContent(files,{source:plan.source});
-  if(!plan.objects.length&&!Object.keys(plan.crops).length&&!plan.removedComments.length)return native;
+  if(!plan.objects.length&&!Object.keys(plan.crops).length&&!plan.removedComments.length&&!Object.keys(plan.threads??{}).length)return native;
   // Source annotation references can change during a native rewrite. Match them
   // by page/annotation position before handing the rewritten PDF to additions.
   const before=await PDFDocument.load(files[0]!.buffer,{updateMetadata:false}),after=await PDFDocument.load(native.outputs[0]!.buffer,{updateMetadata:false});
@@ -105,5 +105,6 @@ export async function applyEditorChanges(files:InputFile[],options:Record<string
   const additions=structuredClone(plan);delete additions.source;
   additions.objects.forEach(o=>{if(o.originalId){const mapped=refs.get(o.originalId);if(!mapped)throw nativeEditError('A source annotation could not be preserved for this edit.');o.originalId=mapped;}});
   additions.removedComments=additions.removedComments.map(id=>{const mapped=refs.get(id);if(!mapped)throw nativeEditError('A removed annotation could not be matched.');return mapped;});
+  if(additions.threads)additions.threads=Object.fromEntries(Object.entries(additions.threads).map(([id,change])=>[refs.get(id)??id,change]));
   return applyDirectEdit([{...files[0]!,buffer:native.outputs[0]!.buffer},...files.slice(1)],{...options,plan:additions});
 }

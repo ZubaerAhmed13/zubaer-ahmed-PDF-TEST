@@ -13,6 +13,7 @@ The application:
 - does **not** store PDF/image file contents in `localStorage` or the project-recovery IndexedDB store;
 - requires the user to reselect original files after restoring recovery state;
 - uses browser Cache Storage for application assets required by offline use; explicit offline setup caches engine/font/model files, never imported documents; OCR models may also be cached by Tesseract in its own browser database;
+- keeps files that are chosen on a page under `tools/` in a small browser database on this device while the app opens (usually about a second). The app deletes this database as soon as it has read it, and files that never arrived are deleted at the next visit. They are not sent over the network;
 - creates temporary Blob URLs for generated downloads and revokes them when the workspace is reset or closed;
 - runs Protect PDF and Unlock PDF in a local qpdf 12.3.2 WebAssembly worker bundled with the application;
 - deliberately bypasses project-recovery autosave for Protect PDF and Unlock PDF, so password fields are not persisted by that recovery system;

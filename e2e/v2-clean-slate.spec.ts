@@ -63,7 +63,7 @@ test('OCR opens the document-first workflow with an explicit local processing no
   await page.locator('[data-card-tool="ocr"]').click();
   await expect(page.getByRole('heading',{name:'OCR scanned PDF'})).toBeVisible();
   await page.locator('[data-file-input]').setInputFiles(await pdf('scan.pdf',500));
-  await expect(page.getByLabel('Recognition language')).toBeVisible();
-  await expect(page.getByText(/No document upload/)).toBeVisible();
+  await expect(page.getByLabel('Language of the text')).toBeVisible();
+  await expect(page.getByText(/nothing is uploaded/)).toBeVisible();
   await expect(page.locator('[data-run]')).toBeEnabled();
 });

@@ -16,16 +16,16 @@ describe('permanent raster redaction input security', () => {
     expect(() => validateRedactions([{page:3,x:0,y:0,width:1,height:1}],2)).toThrow();
     expect(() => validateRedactions([{page:1,x:.9,y:.2,width:.5,height:.1}],2)).toThrow();
     expect(() => validateRedactions([{page:1,x:NaN,y:0,width:.3,height:.3}],2)).toThrow();
-    expect(() => validateRedactions([{page:1,x:0,y:0,width:.001,height:.3}],2)).toThrow();
-    expect(() => validateRedactions(Array.from({length:501}, () => ({page:1,x:0,y:0,width:1,height:1})),2)).toThrow();
+    expect(() => validateRedactions([{page:1,x:0,y:0,width:.0005,height:.3}],2)).toThrow();
+    expect(() => validateRedactions(Array.from({length:5001}, () => ({page:1,x:0,y:0,width:1,height:1})),2)).toThrow();
   });
   it('accepts distinct-page masks and bounds high resolution image buffers', () => {
     expect(validateRedactions([{page:1,x:.2,y:.3,width:.1,height:.2},{page:2,x:0,y:0,width:1,height:1}],2)).toHaveLength(2);
     const scale = chooseRasterScale(4000, 9000);
     expect(scale * 9000).toBeLessThanOrEqual(2200);
     expect(scale * 4000 * scale * 9000).toBeLessThanOrEqual(3200000);
-    expect(REDACTION_MAX_PAGES).toBe(15);
-    expect(REDACTION_MAX_BYTES).toBe(40 * 1024 * 1024);
+    expect(REDACTION_MAX_PAGES).toBe(100);
+    expect(REDACTION_MAX_BYTES).toBe(150 * 1024 * 1024);
   });
 });
 

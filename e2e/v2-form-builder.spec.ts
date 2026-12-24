@@ -61,7 +61,7 @@ test('fields cannot leave the page or shrink below a usable size',async({page})=
   await open(page);await create(page);await add(page,'Checkbox');
   await card(page).getByLabel('From left (%)').fill('400');await card(page).getByLabel('From left (%)').press('Tab');
   expect(Number(await card(page).getByLabel('From left (%)').inputValue())).toBeLessThanOrEqual(97);
-  await card(page).getByLabel('Width (%)').fill('0');await card(page).getByLabel('Width (%)').press('Tab');expect(Number(await card(page).getByLabel('Width (%)').inputValue())).toBeGreaterThanOrEqual(2);
+  await card(page).getByLabel('Width (%)').fill('0');await card(page).getByLabel('Width (%)').press('Tab');expect(Number(await card(page).getByLabel('Width (%)').inputValue())).toBeGreaterThanOrEqual(1.3);
   await card(page).getByLabel('Page',{exact:true}).fill('9');await card(page).getByLabel('Page',{exact:true}).press('Tab');await expect(card(page).getByLabel('Page',{exact:true})).toHaveValue('2');await expect(page.locator('[data-page-label]')).toContainText('Page 2 / 2');
   expect((await exported(page)).getPage(1).node.Annots()?.size()).toBe(1);
 });
@@ -92,4 +92,18 @@ test('the builder is accessible and fits a phone screen',async({page})=>{
   const audit=async()=>(await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa','best-practice']).analyze()).violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));
   expect(await audit()).toEqual([]);await page.locator('[data-close-options]').click();await expect(page.locator('.df2-builder-box')).toBeVisible();expect(await audit()).toEqual([]);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('fields of a printed form are found, named and can be filled after export',async({page})=>{
+  const doc=await PDFDocument.create(),font=await doc.embedFont('Helvetica'),sheet=doc.addPage([500,700]);
+  for(const [text,x,y] of [['Name:',40,600],['Date of birth ______________',40,570],['I agree',58,502],['Signature',330,188]] as const)sheet.drawText(text,{x,y,size:11,font});
+  for(const [x,y,to] of [[90,598,300],[260,200,440]] as const)sheet.drawLine({start:{x,y},end:{x:to,y},thickness:.7});sheet.drawRectangle({x:40,y:500,width:11,height:11,borderWidth:.8});
+  await page.goto('/zubaer-ahmed-PDF-TEST/#/tools/forms');await page.locator('[data-file-input]').setInputFiles({name:'printed.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())});
+  await page.locator('[name=formTask]').selectOption('create');await expect(page.locator('.df2-builder-overlay')).toBeVisible();await page.getByRole('button',{name:'Find fields automatically'}).click();
+  await expect(page.locator('[data-builder-status]')).toContainText('Found 4 places to fill in');await expect(page.locator('.df2-builder-box')).toHaveCount(4);
+  await page.getByRole('button',{name:'Find fields automatically'}).click();await expect(page.locator('[data-builder-status]')).toContainText('already have a field');await expect(page.locator('.df2-builder-box')).toHaveCount(4);
+  await page.getByRole('button',{name:'+ Radio button'}).click();await page.getByRole('button',{name:'+ Radio button'}).click();await expect(page.locator('.df2-builder-box[data-type=radio]')).toHaveCount(2);
+  await page.locator('[data-run]').click();await expect(page.locator('.df2-output')).toBeVisible();const pending=page.waitForEvent('download');await page.locator('.df2-output').click();
+  const form=(await PDFDocument.load(await readFile((await(await pending).path())!))).getForm();expect(form.getFields().map(field=>field.getName())).toEqual(['Name','Date of birth','I agree','Signature','Radio button 1']);
+  form.getTextField('Name').setText('Zubaer');form.getCheckBox('I agree').check();expect(form.getRadioGroup('Radio button 1').getOptions()).toEqual(['Answer 1','Answer 2']);
 });

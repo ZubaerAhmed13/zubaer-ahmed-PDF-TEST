@@ -1,3 +1,4 @@
+import { ocrLanguages, type OcrLanguageCode } from '../pdf/ocrLanguages';
 export type OfflineGroup = 'core' | 'eng' | 'deu';
 export interface OfflineAsset { path: string; bytes: number; sha256: string }
 export interface OfflineManifest {
@@ -84,9 +85,15 @@ export async function removeOfflineLanguage(manifest: OfflineManifest, language:
     };
   });
 }
-export async function assertOfflineOcr(language: 'eng' | 'deu'): Promise<void> {
+export async function assertOfflineOcr(language: OcrLanguageCode): Promise<void> {
   if (navigator.onLine) return;
   const manifest = await offlineManifest();
+  if (language !== 'eng' && language !== 'deu') {
+    // Other languages are kept after their first use.
+    const cache = await caches.open(manifest.ocrCache), model = await cache.match(new URL(`ocr/lang/${language}.traineddata`, base()).href, { ignoreVary: true });
+    if (!navigator.serviceWorker?.controller || !model || (await missingAssets(manifest, 'eng')).some(asset => !asset.path.includes('/lang/'))) throw Error(`${ocrLanguages[language]} is not stored on this device yet. Connect to the internet once to load it.`);
+    return;
+  }
   if (!navigator.serviceWorker?.controller || (await missingAssets(manifest, language)).length) {
     throw Error(`Offline OCR assets are missing for ${language === 'eng' ? 'English' : 'German'}. Connect, open Offline & storage and prepare that language before trying again.`);
   }
