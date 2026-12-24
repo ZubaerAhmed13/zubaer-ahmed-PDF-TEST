@@ -1,21 +1,22 @@
 import {expect,test} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {PDFDocument} from 'pdf-lib';
-import {existsSync} from 'node:fs';
 import {pages} from '../scripts/tool-pages/content.mjs';
 const base='/zubaer-ahmed-PDF-TEST/',site='https://zubaerahmed13.github.io'+base;
 const pdf=async(name:string)=>{const doc=await PDFDocument.create();doc.addPage([400,500]).drawText(name,{x:30,y:440,size:16});return {name,mimeType:'application/pdf',buffer:Buffer.from(await doc.save())};};
 
 test('every tool has a real page with its own title, address, steps, questions and valid data for search engines',async({request})=>{
   const map=await(await request.get(base+'sitemap.xml')).text();expect((map.match(/<loc>/g)??[]).length).toBe(pages.length+2);expect(await(await request.get(base+'robots.txt')).text()).toContain(`Sitemap: ${site}sitemap.xml`);
+  // Works against the local build and against the published site.
+  const there=async(path:string,type:string)=>{const reply=await request.head(base+path);expect(reply.status(),path).toBe(200);expect(reply.headers()['content-type'],path).toContain(type);},known=new Set(pages.map(entry=>entry.slug));
   for(const entry of pages){
     const reply=await request.get(`${base}tools/${entry.slug}/`),html=await reply.text(),address=`${site}tools/${entry.slug}/`;expect(reply.status(),entry.slug).toBe(200);
     expect(html,entry.slug).toContain(`<link rel="canonical" href="${address}">`);expect(map).toContain(`<loc>${address}</loc>`);expect(html.match(/<h1>/g)).toHaveLength(1);
     const data=[...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map(match=>JSON.parse(match[1]!) as {'@type':string});expect(data.map(item=>item['@type'])).toEqual(expect.arrayContaining(['BreadcrumbList','WebApplication','FAQPage']));
     // Ratings are only allowed when real people gave them.
     expect(html).not.toMatch(/aggregateRating|ratingValue|reviewCount/);
-    expect(existsSync(`dist/guides/${entry.slug}.webp`),entry.slug+' picture').toBe(true);if(entry.film){expect(existsSync(`dist/guides/${entry.slug}.mp4`),entry.slug+' film').toBe(true);expect(data.map(item=>item['@type'])).toContain('VideoObject');}
-    for(const [,link] of html.matchAll(/href="(\.\.\/\.\.\/tools\/[^"#]*\/)"/g))expect(existsSync('dist/tools/'+entry.slug+'/'+link+'index.html'),`${entry.slug} → ${link}`).toBe(true);
+    await there(`guides/${entry.slug}.webp`,'image/webp');if(entry.film){await there(`guides/${entry.slug}.mp4`,'video/mp4');expect(data.map(item=>item['@type'])).toContain('VideoObject');}
+    for(const [,link] of html.matchAll(/href="\.\.\/\.\.\/tools\/([^"#/]+)\/"/g))expect(known.has(link!),`${entry.slug} → ${link}`).toBe(true);
   }
 });
 for(const width of [1280,390])test(`pages are clean and accessible at ${width} pixels`,async({page})=>{
