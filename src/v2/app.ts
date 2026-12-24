@@ -333,7 +333,8 @@ class DocFlowV2 {
   /** Takes over the files and settings that were chosen on the page about a tool. */
   private async resumePage():Promise<void>{
     const {takePageHandoff}=await import('./pageHandoff'),handoff=await takePageHandoff();if(!handoff||this.tool?.id!==handoff.tool||this.files.length)return;
-    this.pageOptions={tool:handoff.tool,values:handoff.options};if(handoff.files.length)await this.receive(handoff.files);
+    this.pageOptions={tool:handoff.tool,values:handoff.options};if(handoff.lost){toast('This browser could not pass the file on. Please choose it again here.');return;}
+    if(handoff.files.length)await this.receive(handoff.files);
   }
   private pageOptions:{tool:string;values:Record<string,string|boolean>}|null=null;
   /** Continues with the files that were chosen before the page reloaded for the converter. */

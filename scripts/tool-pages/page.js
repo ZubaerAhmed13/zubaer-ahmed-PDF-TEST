@@ -1,7 +1,7 @@
 /** Hands the chosen files to DocFlow on the same device. Nothing is sent over the network. */
 const area = document.querySelector('[data-drop]'), input = document.querySelector('[data-files]'), status = document.querySelector('[data-status]'), store = 'docflow-page-handoff';
 const start = area?.dataset ?? {}, address = index => new URL('../../page-handoff/' + index, location.href).href, app = () => { location.href = new URL('../../#/tools/' + start.tool, location.href).href; };
-const note = names => { try { sessionStorage.setItem(store, JSON.stringify({ tool: start.tool, options: JSON.parse(start.options || '{}'), at: Date.now(), names })); } catch { /* The tool opens without the files. */ } };
+const note = (names, lost = false) => { try { sessionStorage.setItem(store, JSON.stringify({ tool: start.tool, options: JSON.parse(start.options || '{}'), at: Date.now(), names, lost })); } catch { /* The tool opens without the files. */ } };
 async function take(list) {
   let files = [...list]; if (!files.length) return;
   const accepted = start.accept.split(','), wrong = files.find(file => !accepted.includes('.' + (file.name.split('.').pop() ?? '').toLowerCase()));
@@ -10,9 +10,9 @@ async function take(list) {
   status.textContent = '';
   try {
     await caches.delete(store); const cache = await caches.open(store);
-    for (const [index, file] of files.entries()) await cache.put(address(index), new Response(file, { headers: { 'x-docflow-at': String(Date.now()) } }));
+    for (const [index, file] of files.entries()) await cache.put(address(index), new Response(await file.arrayBuffer(), { headers: { 'x-docflow-at': String(Date.now()) } }));
     note(files.map(file => ({ name: file.name, type: file.type })));
-  } catch { note([]); }
+  } catch (error) { console.warn('The files could not be passed on.', String(error)); note([], true); }
   app();
 }
 // Files from an earlier visit that never reached the app are deleted.
