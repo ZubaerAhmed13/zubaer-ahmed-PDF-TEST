@@ -8,14 +8,14 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.m
 
 export interface RedactionRect { page: number; x: number; y: number; width: number; height: number }
 export interface RedactionProgress { current: number; total: number; message: string }
-export const REDACTION_MAX_PAGES = 15;
-export const REDACTION_MAX_BYTES = 40 * 1024 * 1024;
+export const REDACTION_MAX_PAGES = 100;
+export const REDACTION_MAX_BYTES = 150 * 1024 * 1024;
 const MAX_PIXELS = 3_200_000;
 const MAX_DIMENSION = 2200;
 
 /** All coordinates are normalized within the *rendered, rotated* PDF.js viewport, top-left origin. */
 export function validateRedactions(input: unknown, pages: number): RedactionRect[] {
-  if (!Array.isArray(input) || input.length < 1 || input.length > 500) throw Error('Choose between one and 500 redaction areas.');
+  if (!Array.isArray(input) || input.length < 1 || input.length > 5000) throw Error('Choose between one and 5,000 redaction areas.');
   return input.map((value) => {
     if (!value || typeof value !== 'object') throw Error('Invalid redaction area.');
     const item = value as Record<string, unknown>;
@@ -23,7 +23,7 @@ export function validateRedactions(input: unknown, pages: number): RedactionRect
     if (!Number.isInteger(page) || (page as number) < 1 || (page as number) > pages) throw Error('Redaction page is outside this PDF.');
     if (![x,y,width,height].every(v => typeof v === 'number' && Number.isFinite(v))) throw Error('Redaction coordinates must be finite numbers.');
     const rect = { page: page as number, x: x as number, y: y as number, width: width as number, height: height as number };
-    if (rect.x < 0 || rect.y < 0 || rect.width < 0.005 || rect.height < 0.005 ||
+    if (rect.x < 0 || rect.y < 0 || rect.width < 0.001 || rect.height < 0.001 ||
         rect.x + rect.width > 1.000001 || rect.y + rect.height > 1.000001) throw Error('Redaction area must be inside the page.');
     return rect;
   });
@@ -88,11 +88,11 @@ async function pngBytes(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
   return blob.arrayBuffer();
 }
 export async function loadRedactionDocument(input: ArrayBuffer, signal?: AbortSignal): Promise<PDFDocumentProxy> {
-  if (input.byteLength > REDACTION_MAX_BYTES) throw Error('The maximum file size for privacy-safe redaction is 40 MB.');
+  if (input.byteLength > REDACTION_MAX_BYTES) throw Error('The maximum file size for redaction is 150 MB.');
   const document = await openLocalPdf(input, signal).promise;
   if (document.numPages < 1 || document.numPages > REDACTION_MAX_PAGES) {
     await document.destroy();
-    throw Error('Redaction supports 1–15 pages per PDF; split larger documents first.');
+    throw Error('Pages as pictures supports up to 100 pages. Choose "Keep the text" for longer documents.');
   }
   return document;
 }

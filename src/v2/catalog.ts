@@ -26,13 +26,13 @@ const preferred: Record<string,string> = {
   organize:'Organize pages','images-to-pdf':'Create PDF','pdf-to-images':'Export PDF',merge:'Combine files',split:'Split PDF', 'remove-pages':'Remove pages',
   'extract-pages':'Extract pages',rotate:'Rotate PDF',
   'page-numbers':'Page numbers',watermark:'Watermark',compress:'Compress PDF',
-  forms:'PDF forms',annotate:'Comment','sign-visual':'Fill & Sign'
+  forms:'PDF forms',annotate:'Comment','sign-visual':'Fill & Sign','redact-secure':'Redact PDF'
 };
 /** The main button says what the person gets. */
 const actions:Record<string,string>={
   merge:'Combine files',split:'Split PDF',organize:'Save pages','remove-pages':'Remove pages','extract-pages':'Extract pages',rotate:'Rotate pages',crop:'Crop PDF',
   compress:'Compress PDF','edit-pdf':'Save edited PDF',annotate:'Save comments','page-numbers':'Add page numbers',watermark:'Add watermark','metadata-edit':'Save properties',
-  'sign-visual':'Create signed copy',forms:'Save filled PDF','redact-secure':'Apply permanent redactions','images-to-pdf':'Create PDF','pdf-to-images':'Export PDF','extract-images':'Extract images',
+  'sign-visual':'Create signed copy',forms:'Save filled PDF','redact-secure':'Apply redactions','images-to-pdf':'Create PDF','pdf-to-images':'Export PDF','extract-images':'Extract images',
   ocr:'Recognise text',compare:'Compare PDFs','text-search':'Find and extract text',preview:'Download original',metadata:'Show information',
   'protect-pdf':'Protect PDF','unlock-pdf':'Unlock PDF','repair-pdf':'Repair PDF',workflow:'Run workflow',batch:'Run batch'
 };
@@ -48,6 +48,7 @@ const descriptions:Record<string,string>={
   'pdf-to-images':'Turn a PDF into an editable Word, Excel or PowerPoint file, or export pages as images or text. Everything stays on this device.',
   'extract-images':'Extract supported embedded raster images, review them visually and download PNGs individually or in a ZIP.',
   forms:'Fill existing form fields, or add new text fields, checkboxes and dropdowns to a PDF. XFA forms are not supported.',
+  'redact-secure':'Remove private text, pictures and drawings from a PDF for good. The rest stays sharp and selectable.',
   preview:'Read PDF pages, select text, navigate with thumbnails or a page number, and download your unchanged original.',
   ocr:'Recognise English or German scans on this device, preserve the visible scan, and review a searchable PDF and extracted text.'
 };

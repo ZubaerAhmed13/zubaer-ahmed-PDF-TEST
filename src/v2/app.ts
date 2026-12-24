@@ -22,9 +22,10 @@ import {validateInputBudget} from '../pdf/resourceBudget';
 import {extractEmbeddedImages} from '../pdf/embeddedImages';
 import {V2Reader} from './reader';
 import {V2Redaction,createRedactionDraft} from './redaction';
+import type {RedactionRect} from '../pdf/secureRasterRedaction';
 import {redactPdf,REDACTION_MAX_BYTES,REDACTION_MAX_PAGES} from '../pdf/secureRasterRedaction';
 import {mountSignaturePad} from '../app/signaturePad';
-import {pageRuns,pageWords} from './pageWords';
+import {pageWords} from './pageWords';
 import {stampWords} from './editorMarks';
 import {pictureSignature,typedSignature} from './signature';
 import {V2PipelineEditor,createPipelineDraft} from './pipelineEditor';
@@ -52,7 +53,7 @@ import {fileSize,isEditor,mountObjectControls,opensSettings,phoneBar,phoneHome,p
 import {askChanges,desktopHome,DESKTOP_QUERY,documentTabs,dragToolbar,infoPanel,isDesktop,openKeys,quickToolbar,readPanel,setRecentGrid,setToolPanel,sideBar,toolList,toolPanelOpen,writePanel,type SidePanel} from './desktopShell';
 import {askPage,clearToast,isPhone,openSheet,PHONE_QUERY,pickFiles,toast,type SheetItem} from './phoneSheet';
 import type {OfficeFormat} from '../pdf/officeExport';
-import {findIn,ViewerTools,type TextMark} from './viewerTools';
+import {ViewerTools,type TextMark} from './viewerTools';
 import {PhonePages,mountPinch} from './phonePages';
 import {mountTouchReorder} from './touchReorder';
 import type {OrganizerAction} from './pageOrganizer';
@@ -102,7 +103,9 @@ function toolOptions(id:string):string{
     case 'office-to-pdf':return '<div data-processing-server></div>';
     case 'workflow':case 'batch':return '<div data-pipeline-editor></div>';
     case 'sign-visual':return `<p class="df2-organize-warning">This adds a visible signature mark. It is not a digital certificate or a cryptographic signature. PDFs containing existing certificate signatures are not supported by this tool.</p><div data-signature-pad-host></div><button type="button" class="df2-btn df2-btn-outline" data-signature-place>Place drawing</button><label class="df2-control">Typed signature<input name="signatureText" maxlength="150" autocomplete="off" placeholder="Your name"></label><button type="button" class="df2-btn df2-btn-outline" data-signature-type>Place typed signature</button>`;
-    case 'redact-secure':return select('redactionDpi','Raster resolution',[['115.2','Standard · 115 DPI'],['150','Higher detail · 150 DPI'],['200','Higher detail · 200 DPI'],['300','Highest detail · 300 DPI']])+`<p class="df2-organize-warning">Every page becomes an image-only PDF. Original selectable text, accessibility tags, interactive forms, attachments, digital signature validation and metadata are discarded, even on unmarked pages. Unmarked visible content stays as pixels. Output resolution is capped at 3.2 million pixels and 2,200 pixels per dimension. Maximum 15 pages and 40 MB input.</p><label class="df2-check"><input type="checkbox" name="confirmRasterization"> I understand that all pages become images and document structure is removed. I will review the exported PDF.</label>`;
+    case 'redact-secure':return select('redactionMethod','How to remove',[['text','Keep the text · only the marked parts are removed'],['pictures','Pages as pictures · nothing of the original file stays']])
+      +`<fieldset class="df2-redact-options" data-redact-text><legend>Look of the boxes</legend><label class="df2-control">Colour<select name="redactColor"><option value="#000000">Black</option><option value="#ffffff">White</option><option value="#808080">Grey</option><option value="#c5362f">Red</option></select></label><label class="df2-control">Text on the box (optional)<input name="redactLabel" maxlength="40" autocomplete="off" placeholder="For example: Redacted"></label><label class="df2-check"><input type="checkbox" name="redactSanitize" checked> Also remove hidden information: properties, attached files and scripts</label></fieldset>`
+      +`<fieldset class="df2-redact-options" data-redact-pictures hidden disabled><legend>Pages as pictures</legend>${select('redactionDpi','Picture quality',[['115.2','Standard · 115 DPI'],['150','Higher detail · 150 DPI'],['200','Higher detail · 200 DPI'],['300','Highest detail · 300 DPI']])}<p class="df2-organize-warning">Every page becomes a picture, also pages without marks. Text can no longer be selected, and links, forms and attachments are gone. Up to 100 pages.</p><label class="df2-check"><input type="checkbox" name="confirmRasterization"> I understand that every page becomes a picture.</label></fieldset>`;
     case 'preview':return `<label class="df2-control">Page number<input type="number" name="readerPage" min="1" step="1" value="1"></label><button type="button" class="df2-btn df2-btn-outline" data-reader-go>Go to page</button><p data-reader-status role="status" aria-live="polite">Preparing text selection…</p><p>Read, zoom and select existing PDF text. Downloading keeps the original bytes. Scanned pages need OCR for selectable text.</p><div class="df2-viewer-side" data-viewer-side></div>`;
     case 'extract-images':return `<p class="df2-organize-warning">Extracts supported embedded raster objects as PNGs, retaining their pixel dimensions. Masks and grouped inline atlases are reported as skipped. Vectors are not raster images. Original compressed streams and source metadata are not preserved. Up to 1,000 image records, 16 million pixels per image and 150 MB of encoded images.</p>`;
     case 'protect-pdf': return `<label class="df2-control"><span>New PDF password</span><input type="password" name="securityPassword" autocomplete="new-password" minlength="8" maxlength="127"></label><label class="df2-control"><span>Confirm password</span><input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" maxlength="127"></label><details class="df2-permissions"><summary>Limit printing, copying and editing</summary><label class="df2-check"><input type="checkbox" name="restrict"> Limit what people can do with this PDF</label><fieldset data-permissions hidden disabled><label class="df2-control"><span>Permissions password</span><input type="password" name="permissionsPassword" autocomplete="new-password" minlength="8" maxlength="127"></label><label class="df2-control"><span>Printing</span><select name="allowPrint"><option value="none">Not allowed</option><option value="low">Low quality only</option><option value="full">Allowed</option></select></label><label class="df2-control"><span>Changes</span><select name="allowEdit"><option value="none">Not allowed</option><option value="form">Filling in forms and signing</option><option value="annotate">Commenting and filling in forms</option><option value="all">Allowed</option></select></label><label class="df2-check"><input type="checkbox" name="allowCopy"> Allow copying text and pictures</label><p>This password removes the limits. Leave the password for opening empty if everyone may read the PDF. PDF programs respect these limits, but they are not as strong as a password for opening.</p></fieldset></details><p class="df2-organize-warning">AES-256 PDF encryption via qpdf. The password is required to open the resulting PDF. DocFlow cannot recover forgotten passwords.</p>`;
@@ -157,8 +160,15 @@ function validateToolFiles(tool:V2Tool,files:readonly File[]):void{
   validateInputBudget(files.map(file=>file.size));
   if(tool.id==='office-to-pdf')files.forEach(file=>prepareServerInput(file,serverSettings('office-to-pdf',{})));
   if(['workflow','batch'].includes(tool.id))validatePipelineFiles(files);
-  if(tool.id==='redact-secure'&&files.some(file=>file.size>REDACTION_MAX_BYTES))throw Error('Permanent redaction supports a maximum input file size of 40 MB.');
+  if(tool.id==='redact-secure'&&files.some(file=>file.size>REDACTION_MAX_BYTES))throw Error('Permanent redaction supports a maximum input file size of 150 MB.');
   if(tool.id==='ocr'&&files.some(file=>file.size>40*1024*1024))throw Error('On-device OCR supports a maximum input file size of 40 MB.');
+}
+/** What the person should still look at after a redaction. */
+function redactionNotes(info:NonNullable<OperationResult['info']>):string{
+  const notes:string[]=[],left=JSON.parse(String(info.leftover??'[]')) as {text:string;pages:number[]}[],pages=(list:number[])=>`page${list.length===1?'':'s'} ${list.slice(0,6).join(', ')}${list.length>6?' and more':''}`;
+  if(left.length)notes.push('The same words are still in other places: '+left.slice(0,4).map(item=>`“${item.text.length>40?item.text.slice(0,40)+'…':item.text}” on ${pages(item.pages)}`).join('; ')+(left.length>4?`; and ${left.length-4} more`:'')+'. Go back and use “Mark every match” if they should go too.');
+  if(info.picturePages)notes.push(`${String(info.picturePages).includes(',')?'Pages':'Page'} ${info.picturePages} became a picture, because a drawing there could not be separated from the marked area.`);
+  return notes.join(' ');
 }
 async function validateHandoffFile(tool:V2Tool,file:File,signal:AbortSignal):Promise<void>{
   validateToolFiles(tool,[file]);
@@ -170,12 +180,7 @@ async function validateHandoffFile(tool:V2Tool,file:File,signal:AbortSignal):Pro
   const inspection=runWorkerOperation('document-inspect',[{name:file.name,type:file.type,buffer}],{},()=>{});
   signal.addEventListener('abort',inspection.cancel,{once:true});
   try{
-    const report=(await inspection.result).info?.inspection;
-    if(typeof report!=='string')throw Error('The PDF could not be inspected.');
-    const {pages}=JSON.parse(report) as {pages:number};
-    if(tool.id==='redact-secure'&&pages>REDACTION_MAX_PAGES){
-      throw Error('Permanent redaction supports at most 15 pages. Split this document first.');
-    }
+    if(typeof (await inspection.result).info?.inspection!=='string')throw Error('The PDF could not be inspected.');
   }finally{signal.removeEventListener('abort',inspection.cancel);}
 }
 class DocFlowV2 {
@@ -664,7 +669,7 @@ class DocFlowV2 {
             <strong>Drag ${tool.multiple?'your files':'a file'} here</strong><span>or choose from your device</span>
             <label class="df2-btn df2-btn-main">Choose ${tool.multiple?'files':'a file'}<input type="file" data-file-input accept="${tool.accepts}" ${tool.multiple?'multiple':''}></label>
             ${tool.id==='images-to-pdf'?'<label class="df2-btn df2-btn-outline">Take a photo<input type="file" data-photo-upload accept="image/jpeg,image/png" capture="environment"></label>':''}
-            <small>${tool.id==='office-pdf'?'Word, Excel, PowerPoint, OpenDocument or images · 100 MB for each file':tool.id==='images-to-pdf'?'JPG, PNG, Word, Excel or PowerPoint':tool.id==='merge'?'PDF, Word, Excel or PowerPoint':tool.id==='office-to-pdf'?'DOCX, PPTX or XLSX · 25 MB · 100 output pages':tool.accepts.includes('.png')?'JPG or PNG images':'PDF documents'} · ${tool.id==='office-to-pdf'?'Server processing requires sign-in and upload consent':tool.id==='redact-secure'?'40 MB · 15 pages maximum':['workflow','batch'].includes(tool.id)?'20 PDFs · 50 MB each · 150 MB total':'150 MB per file · 250 MB total'}</small>
+            <small>${tool.id==='office-pdf'?'Word, Excel, PowerPoint, OpenDocument or images · 100 MB for each file':tool.id==='images-to-pdf'?'JPG, PNG, Word, Excel or PowerPoint':tool.id==='merge'?'PDF, Word, Excel or PowerPoint':tool.id==='office-to-pdf'?'DOCX, PPTX or XLSX · 25 MB · 100 output pages':tool.accepts.includes('.png')?'JPG or PNG images':'PDF documents'} · ${tool.id==='office-to-pdf'?'Server processing requires sign-in and upload consent':tool.id==='redact-secure'?'150 MB maximum':['workflow','batch'].includes(tool.id)?'20 PDFs · 50 MB each · 150 MB total':'150 MB per file · 250 MB total'}</small>
           </div><p class="df2-upload-note" role="status" aria-live="polite">Your original files will not be overwritten. You can review the result before downloading.</p>
           ${this.uploadRecents()}
         </div></div>
@@ -781,6 +786,7 @@ class DocFlowV2 {
     <input hidden type="file" data-add-file accept="${tool.accepts}" ${tool.multiple?'multiple':''}>
     </main>`;
     const form=this.root.querySelector<HTMLFormElement>('[data-options]');if(form)restoreOptions(form,this.optionValues);
+    if(tool.id==='redact-secure')this.updateRedactionMethod();
     if(tool.id==='forms')this.updateFormTask();
     if(['ocr','compress','office-to-pdf'].includes(tool.id))this.updateProcessingMode();
     if(tool.id==='watermark'&&form)this.mountWatermarkSettings(form);
@@ -929,7 +935,6 @@ class DocFlowV2 {
       const source=cached?.slice(0)??original;
       const controller=await createPreview(source,canvas,status);
       if(generation!==this.renderId){await controller.destroy();return;}
-      if(this.tool?.id==='redact-secure'&&controller.pageCount>REDACTION_MAX_PAGES){await controller.destroy();const message='Permanent redaction supports at most 15 pages. Split this document first.';this.message(message);const run=this.root.querySelector<HTMLButtonElement>('[data-run]');if(run)run.disabled=true;throw Error(message);}
       this.preview=controller;
       const continuous=this.tool?.id==='preview'&&this.phoneView==='continuous',stage=this.root.querySelector<HTMLElement>('.df2-page-stage');
       this.stageWidth=stage?.clientWidth??0;
@@ -960,14 +965,8 @@ class DocFlowV2 {
       }
       if(this.tool?.id==='redact-secure'){
         const paper=this.root.querySelector<HTMLElement>('.df2-canvas-paper'),panel=this.root.querySelector<HTMLElement>('.df2-inspector');
-        if(paper&&panel)this.redaction=new V2Redaction(canvas,paper,panel,controller.pageCount,this.redactionDraft,()=>this.invalidateResult(),page=>{void this.showPage(page);},()=>this.busy,async query=>{
-          const areas=[];
-          for(let number=1;number<=controller.pageCount;number++){
-            const source=await controller.document.getPage(number),view=source.getViewport({scale:1});
-            // A small margin makes sure that no edge of a letter stays visible.
-            for(const rects of findIn(await pageRuns(source),query))for(const rect of rects){const x=Math.max(0,rect.x-1.5),y=Math.max(0,rect.y-1);areas.push({page:number,x:x/view.width,y:y/view.height,width:Math.min(view.width-x,rect.width+3)/view.width,height:Math.min(view.height-y,rect.height+2)/view.height});}
-          }
-          return areas;
+        if(paper&&panel)this.redaction=new V2Redaction(canvas,paper,panel,controller.pageCount,this.redactionDraft,()=>this.invalidateResult(),page=>{void this.showPage(page);},()=>this.busy,async search=>{
+          const found=await runWorkerOperation('redact-find',[{name:file.name,type:file.type,buffer:await file.arrayBuffer()}],{...search},()=>{}).result;return JSON.parse(String(found.info?.marks??'[]')) as RedactionRect[];
         });
       }
       if(this.tool?.id==='forms'){
@@ -1289,10 +1288,13 @@ class DocFlowV2 {
     const addingFields=tool.id==='forms'&&options.formTask==='create';
     if(tool.id==='forms'){try{if(!this.formFiller||!this.formBuilder)throw Error('Wait for the form preview to finish loading.');if(addingFields)options.fieldDefinitions=this.formBuilder.exportFields();else options.values=this.formFiller.exportValues();}catch(error){this.message(error instanceof Error?error.message:'Form fields could not be read.');return;}}
     if(tool.id==='redact-secure'){
-      if(!options.confirmRasterization){this.message('Please confirm the warning that every page becomes an image and document structure is removed.');return;}
       if(!this.redaction){this.message('Wait for the redaction preview to finish loading.');return;}
       if(this.redaction.hasPending){this.message('Finish drawing the current area before processing.');return;}
       if(!this.redactionDraft.marks.length){this.message('Mark at least one redaction area before processing.');return;}
+      if(options.redactionMethod==='pictures'){
+        if(!options.confirmRasterization){this.message('Please confirm that every page becomes a picture.');return;}
+        if((this.preview?.pageCount??0)>REDACTION_MAX_PAGES){this.message('Pages as pictures supports up to 100 pages. Choose "Keep the text" for this document.');return;}
+      }
     }
     if(['protect-pdf','unlock-pdf'].includes(tool.id)){
       const password=String(options.securityPassword??'');
@@ -1379,9 +1381,14 @@ class DocFlowV2 {
         result=report.output;
         if(generation===this.processingGeneration)this.review={kind:'pdf',title:'Review searchable OCR PDF',buffer:result.outputs[0]!.buffer};
       }else if(tool.id==='redact-secure'){
-        const abort=new AbortController();this.cancel=()=>abort.abort();
         const marks=this.redactionDraft.marks.map(mark=>({...mark}));
+        if(options.redactionMethod!=='pictures'){
+          const running=runWorkerOperation('redact',input.slice(0,1),{marks,color:options.redactColor,label:options.redactLabel,sanitize:options.redactSanitize===true},p=>progressMessage(p.message+' · '+p.percent+'%'));this.cancel=running.cancel;
+          result=await running.result;result.info!.warning=redactionNotes(result.info!);
+        }else{
+        const abort=new AbortController();this.cancel=()=>abort.abort();
         result=await redactPdf(input[0]!.buffer,marks,event=>progressMessage(event.message+' · '+Math.round(event.current*100/Math.max(1,event.total))+'%'),abort.signal,Number(options.redactionDpi??115.2));
+        }
         if(generation!==this.processingGeneration)return;
         this.review={kind:'pdf',title:'Review redacted PDF',buffer:result.outputs[0]!.buffer};
       }else if(tool.id==='preview'){
@@ -1608,6 +1615,7 @@ class DocFlowV2 {
     if(target instanceof HTMLInputElement&&target.name==='restrict')this.syncOptionGroups();
     if(target instanceof HTMLSelectElement&&target.name==='format'&&this.tool?.id==='page-numbers')this.syncOptionGroups();
     if(target instanceof HTMLSelectElement&&target.name==='formTask')this.updateFormTask();
+    if(target instanceof HTMLSelectElement&&target.name==='redactionMethod')this.updateRedactionMethod();
     if(target instanceof HTMLSelectElement&&target.name==='format'&&this.tool?.id==='pdf-to-images')this.updateExportFormat();
     if(target instanceof HTMLSelectElement&&target.name==='processingMode'){this.captureOptions();this.updateProcessingMode();}
     if((this.tool?.id==='pdf-to-images'||visualPageTools.has(this.tool?.id??''))&&target instanceof HTMLInputElement&&target.name==='pages')this.syncPageSelection();
@@ -1655,6 +1663,10 @@ class DocFlowV2 {
     const show=(selector:string,on:boolean)=>{const node=this.root.querySelector<HTMLElement>(selector);if(node)node.hidden=!on;return node;};
     show('[data-export-word]',format==='docx');show('[data-export-images]',format==='png'||format==='jpeg');show('[data-export-pages]',format!=='text');show('[data-export-text]',format==='text');
     show('[data-export-office]',format in office)!.textContent=office[format]??'';
+  }
+  private updateRedactionMethod():void{
+    const pictures=this.root.querySelector<HTMLSelectElement>('[name=redactionMethod]')?.value==='pictures';
+    for(const [selector,on] of [['[data-redact-text]',!pictures],['[data-redact-pictures]',pictures]] as const){const node=this.root.querySelector<HTMLFieldSetElement>(selector);if(node)node.hidden=node.disabled=!on;}
   }
   private updateFormTask():void{
     const creating=this.root.querySelector<HTMLSelectElement>('[name=formTask]')?.value==='create';

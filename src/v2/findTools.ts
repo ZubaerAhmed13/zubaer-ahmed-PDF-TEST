@@ -37,7 +37,7 @@ const everyday:Record<string,string>={
 };
 const words=(text:string)=>text.toLowerCase().match(/[\p{L}\p{N}]+/gu)??[];
 /** Names used before December 2026 still find the same tools. */
-const formerNames:Record<string,string>={merge:'merge pdf','images-to-pdf':'images to pdf','pdf-to-images':'pdf to images',annotate:'annotate pdf','sign-visual':'visual signature'};
+const formerNames:Record<string,string>={merge:'merge pdf','images-to-pdf':'images to pdf','pdf-to-images':'pdf to images',annotate:'annotate pdf','sign-visual':'visual signature','redact-secure':'permanent redaction'};
 const nameWords=(tool:V2Tool)=>words(tool.name+' '+(formerNames[tool.id]??''));
 const ignored=new Set('a an and can do document file files for from how i in into is it make me my of on or pdf pdfs please the this to want with you ein eine der die das und für mein meine'.split(' '));
 const keywords=new Map(tools.map(tool=>[tool.id,words(tool.keywords.join(' '))]));
