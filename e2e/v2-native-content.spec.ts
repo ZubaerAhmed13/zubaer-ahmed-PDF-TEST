@@ -4,7 +4,7 @@ import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {readFile} from 'node:fs/promises';
 const base='/zubaer-ahmed-PDF-TEST/';
 test('source selection follows the canvas offset on a narrow page',async({page})=>{
-  const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica);pdf.addPage([100,1000]).drawText('Hi',{x:10,y:900,size:12,font});await page.goto(base+'#/tools/edit-pdf');await page.locator('[data-file-input]').setInputFiles({name:'narrow-source.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});await page.locator('[data-source-toggle]').click();await expect(page.locator('.df2-source-list')).toContainText('Hi');
+  const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica);pdf.addPage([100,1000]).drawText('Hi',{x:10,y:900,size:12,font});await page.goto(base+'#/tools/edit-pdf');await page.locator('[data-file-input]').setInputFiles({name:'narrow-source.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});await expect(page.locator('[data-source-toggle]')).toHaveAttribute('aria-pressed','true');await expect(page.locator('.df2-source-list')).toContainText('Hi');
   await page.locator('[data-fit]').click();await expect.poll(async()=>(await page.locator('[data-page-canvas]').boundingBox())!.width).toBeLessThan(100);await expect.poll(async()=>Math.abs((await page.locator('.df2-native-overlay').boundingBox())!.width-(await page.locator('[data-page-canvas]').boundingBox())!.width)).toBeLessThan(1);
   const canvas=(await page.locator('[data-page-canvas]').boundingBox())!,overlay=(await page.locator('.df2-native-overlay').boundingBox())!;expect(Math.abs(overlay.x-canvas.x)).toBeLessThan(1);expect(Math.abs(overlay.y-canvas.y)).toBeLessThan(1);
 });
@@ -13,7 +13,7 @@ async function open(page:Page,pageCount=1){
   p.drawText('Original source text',{x:50,y:620,size:18,font});p.drawText('Unchanged text',{x:50,y:540,size:14,font});
   for(let i=1;i<pageCount;i++)doc.addPage([500,700]).drawText('Second page text',{x:50,y:620,size:18,font});
   await page.goto(base+'#/tools/edit-pdf');await page.locator('[data-file-input]').setInputFiles({name:'native.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())});
-  await expect(page.locator('[data-source-toggle]')).toBeVisible();await page.locator('[data-source-toggle]').click();
+  await expect(page.locator('[data-source-toggle]')).toBeVisible();await expect(page.locator('[data-source-toggle]')).toHaveAttribute('aria-pressed','true');
   await page.locator('[data-source-select]').filter({hasText:'Original source text'}).click();
 }
 async function outputBytes(page:Page){
@@ -53,7 +53,7 @@ test('replaces only the selected shared image and preserves its placement',async
   const doc=await PDFDocument.create(),p=doc.addPage([500,700]),png=await doc.embedPng(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3foAAAAASUVORK5CYII=','base64'));
   p.drawImage(png,{x:40,y:200,width:100,height:100});p.drawImage(png,{x:240,y:200,width:100,height:100});p.drawText('Retain text',{x:40,y:600});
   await page.goto(base+'#/tools/edit-pdf');await page.locator('[data-file-input]').setInputFiles({name:'images.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())});
-  await page.locator('[data-source-toggle]').click();await page.locator('.df2-source-list [data-source-select]').filter({hasText:'Image'}).first().click();
+  await expect(page.locator('[data-source-toggle]')).toHaveAttribute('aria-pressed','true');await page.locator('.df2-source-list [data-source-select]').filter({hasText:'Image'}).first().click();
   const replacement=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=16;const ctx=c.getContext('2d')!;ctx.fillStyle='#ff0000';ctx.fillRect(0,0,16,16);return c.toDataURL().split(',')[1]!;});
   await page.locator('[data-source-image]').setInputFiles({name:'red.png',mimeType:'image/png',buffer:Buffer.from(replacement,'base64')});
   await expect(page.locator('[data-native-preview-status]')).toHaveText('Source changes previewed');
@@ -120,7 +120,7 @@ async function lines(bytes:Buffer){
   }finally{await pdf.destroy();}
 }
 test('a longer paragraph rearranges its lines and moves the text, line and link below it',async({page})=>{
-  await page.goto(base+'#/tools/edit-pdf');await page.locator('[data-file-input]').setInputFiles({name:'garden.pdf',mimeType:'application/pdf',buffer:await article()});await page.locator('[data-source-toggle]').click();
+  await page.goto(base+'#/tools/edit-pdf');await page.locator('[data-file-input]').setInputFiles({name:'garden.pdf',mimeType:'application/pdf',buffer:await article()});await expect(page.locator('[data-source-toggle]')).toHaveAttribute('aria-pressed','true');
   // The three lines are one item, on the page and in the list.
   await expect(page.locator('.df2-source-list [data-source-select]')).toHaveCount(4);await page.getByRole('button',{name:/Select existing text: The garden behind/}).click();
   const field=page.getByLabel('Existing text',{exact:true}),text=await field.inputValue();expect(text).toBe('The garden behind the house gets new paths this spring, and every family can help to choose the plants for the long beds near the old wall.');
@@ -135,7 +135,7 @@ test('a longer paragraph rearranges its lines and moves the text, line and link 
   expect(result.rows.at(-1)).toMatchObject({text:'Page 1 of 1',y:30});
 });
 test('size, colour and alignment change a whole paragraph, and undo brings the old place back',async({page})=>{
-  await page.goto(base+'#/tools/edit-pdf');await page.locator('[data-file-input]').setInputFiles({name:'garden.pdf',mimeType:'application/pdf',buffer:await article()});await page.locator('[data-source-toggle]').click();
+  await page.goto(base+'#/tools/edit-pdf');await page.locator('[data-file-input]').setInputFiles({name:'garden.pdf',mimeType:'application/pdf',buffer:await article()});await expect(page.locator('[data-source-toggle]')).toHaveAttribute('aria-pressed','true');
   const outline=page.getByRole('button',{name:/Select existing text: Garden plan/});await outline.click();const before=(await outline.boundingBox())!;
   await expect(page.getByLabel('Size (pt)')).toHaveValue('20');await page.getByLabel('Size (pt)').fill('30');await page.getByLabel('Text colour').fill('#c02020');await page.getByRole('button',{name:'Apply change'}).click();
   await expect(page.locator('[data-source-status]')).toContainText('Source change applied');await expect.poll(async()=>((await outline.boundingBox())?.width??0)/before.width).toBeGreaterThan(1.4);

@@ -69,12 +69,19 @@ const paths:Record<string,string>={
   bookmark:'<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4.200L6 20V5a1 1 0 0 1 1-1z"/>',
   moon:'<path d="M19.500 14.200A8 8 0 0 1 9.800 4.500a8 8 0 1 0 9.700 9.700z"/>',
   print:'<path d="M7 9V4h10v5M7 17H5.500A1.500 1.500 0 0 1 4 15.500v-5A1.500 1.500 0 0 1 5.500 9h13a1.500 1.500 0 0 1 1.500 1.500v5a1.500 1.500 0 0 1-1.500 1.500H17"/><path d="M7 14h10v6H7z"/>',
+  list:'<path d="M8.500 6.500H20M8.500 12H20M8.500 17.500H20M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01"/>',
+  grid:'<rect x="4" y="4" width="6.800" height="6.800" rx="1.200"/><rect x="13.200" y="4" width="6.800" height="6.800" rx="1.200"/><rect x="4" y="13.200" width="6.800" height="6.800" rx="1.200"/><rect x="13.200" y="13.200" width="6.800" height="6.800" rx="1.200"/>',
+  zoomIn:'<circle cx="10.800" cy="10.800" r="6.300"/><path d="m15.600 15.600 4.600 4.600M10.800 8.200v5.200M8.200 10.800h5.200"/>',
+  zoomOut:'<circle cx="10.800" cy="10.800" r="6.300"/><path d="m15.600 15.600 4.600 4.600M8.200 10.800h5.200"/>',
+  fit:'<path d="M4 9V5.500A1.500 1.500 0 0 1 5.500 4H9M15 4h3.500A1.500 1.500 0 0 1 20 5.500V9M20 15v3.500a1.500 1.500 0 0 1-1.500 1.500H15M9 20H5.500A1.500 1.500 0 0 1 4 18.500V15"/><path d="M8.500 12h7"/>',
+  menu:'<path d="M4.500 7h15M4.500 12h15M4.500 17h15"/>',
+  cursor:'<path d="M6 4v14.500l4-3.600 2.500 5.600 2.500-1.100-2.500-5.500h5.400z"/>',
   minus:'<circle cx="12" cy="12" r="8.200"/><path d="M8.400 12h7.200"/>'
 };
 export const icon=(name:string):string=>`<svg class="df2-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths[name]??paths.file}</svg>`;
 const byTool:Record<string,string>={
   organize:'organize','images-to-pdf':'create','edit-pdf':'edit','pdf-to-images':'export',merge:'combine',split:'split','remove-pages':'trash','extract-pages':'pages',rotate:'rotate',crop:'crop',
   compress:'compress',annotate:'note','sign-visual':'sign','page-numbers':'number',watermark:'stamp','metadata-edit':'tag',forms:'form','redact-secure':'redact','protect-pdf':'lock','unlock-pdf':'unlock',
-  'repair-pdf':'repair',ocr:'scan',compare:'compare','text-search':'search',metadata:'info',preview:'eye','extract-images':'image',workflow:'steps',batch:'stack','office-to-pdf':'file'
+  'repair-pdf':'repair',ocr:'scan',compare:'compare','text-search':'search',metadata:'info',preview:'eye','extract-images':'image',workflow:'steps',batch:'stack','office-to-pdf':'file','office-pdf':'create'
 };
 export const toolIcon=(id:string):string=>icon(byTool[id]??'file');

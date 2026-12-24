@@ -118,3 +118,30 @@ Still open before publication: physical iPhone and Android checks, a manual keyb
 - **Measured:** six complex sample pages (newsletter, CV, invoice, flyer, form, brochure) were exported and rendered with LibreOffice 24.2. Before, words stood 11 to 223 points (median per page) away from their place, and the brochure grew from one page to three. Now the median is at most 0.3 points and the page count is unchanged. Three simpler documents with running text or an unlined table are within 1.5 points, and a ten-page document within 0.9.
 - **Format check:** the exported files passed a check against the Office Open XML schemas. Microsoft Word itself was not available, so the result there is not confirmed.
 - **Excel:** merged table cells stay merged. Office files no longer list empty folders, which some cloud services refuse.
+
+## Word, Excel and PowerPoint to PDF (23 December 2026)
+
+- **How it works:** LibreOffice 24.8.8 runs in the browser as WebAssembly. Nothing is uploaded and no server is needed. The first use downloads about 60 MB, which the browser keeps. The page reloads once before the first conversion, because browsers allow shared memory only for isolated pages; the service worker adds the headers for that.
+- **Where:** the new tool *Word, Excel & PowerPoint to PDF*; Create PDF hands Office files to it; Combine files and all other PDF tools except Unlock and Repair convert Office files when they are opened. Formats: DOCX, DOC, DOCM, DOTX, RTF, ODT, XLSX, XLS, XLSM, XLTX, ODS, PPTX, PPT, PPTM, PPSX, POTX, ODP, up to 100 MB each.
+- **Options:** one PDF or one for each file; Excel pages as set in the file, all columns on one page, or each sheet on one page; tracked changes shown or accepted; comments as PDF notes; pages with speaker notes; PDF/A-2b; own font files, and the fonts of the computer in Chrome and Edge. Bookmarks, links and structure tags are always written.
+- **Fonts:** 21 Office fonts that are not free have a twin with the same letter widths, so lines break in the same places. It loads only when a document needs it. The result names fonts that are not available.
+- **Measured against Microsoft Office:** 294 real files with the PDF that Microsoft Office made from them. Word (274): 272 converted, 86 % with the same number of pages, 97 % within one page, 94 % of the words on the right page, and a median distance of about 2 points. PowerPoint (10): all with the same number of pages, about 1 point. Excel (10): 9 of 10 with the same number of pages.
+- **Limits:** password-protected Office files are refused with an explanation. Documents into which another program put whole files (altChunk) must be saved once in Word. Page headers that repeat part of a paragraph (STYLEREF with a character style, used in some laws) show the whole paragraph, which can add pages. Chinese, Japanese and Korean fonts are replaced, with approximate line heights. Macros do not run. One other of the 274 Word files could not be converted.
+- **Not checked:** physical phones. The converter needs several hundred megabytes of memory, so an older phone may stop with a message about memory.
+
+### Starting the converter reliably
+
+- Before, about one start in 25 froze and one in seven waited for a minute. The cause was a start-up thread of LibreOffice that read four font files in tens of thousands of two-byte steps, each of which waited for the main thread. The fonts are left out (Liberation Mono replaces them), the main thread answers 20 times as often, and the worker waits until the start-up is finished.
+- Measured after the change: 128 fresh starts in Chrome and 24 in WebKitGTK 2.52 without a freeze; the slowest took 6 and 9 seconds. If a start still hangs, the converter restarts by itself after 45 seconds.
+- WebKitGTK is the engine of Safari, but not Safari itself. Shared memory had to be switched on there by hand, as it is in Safari 15.2 and later. It used up to 3 GB of memory, so iPhones may run out of memory; DocFlow then explains the reload.
+
+## Computer layout (24 December 2026)
+
+- **Model:** the workspace of Adobe Acrobat for Windows and the web, as shown in Adobe's help pages of September and November 2026. Name, logo, icons, colours and texts are DocFlow's own.
+- **Title bar:** menu, start page, one tab for each open document, and Create. Every tab keeps its document, tool, settings, undo steps and unsaved changes until it is closed or the browser tab is closed.
+- **Tool bar:** All tools and the five main tools continue with the open document. With unsaved changes, DocFlow asks whether to apply them first. Find, night mode, page display, print, share, undo and redo sit next to the main button.
+- **Document:** tool list or tool settings on the left, a movable small toolbar on the page, and on the right comments, bookmarks and page thumbnails with page number, fit and zoom below. Both sides can be closed.
+- **Start page:** open or drop files anywhere, recommended tools, and recent documents as a list or as pictures. All tools have their own page with headings.
+- **Keyboard:** open, save, print, find, page and zoom keys, and single letters for notes, highlighting, drawing, text and stamps. The list is in the menu.
+- **Sizes:** used from 900 pixels width. Smaller windows keep the previous layout, and phones keep the app layout.
+- **Differences from Acrobat:** no accounts, sharing links, AI assistant or requests for signatures. Saving creates a new file and shows a result page, because a website cannot overwrite the original.

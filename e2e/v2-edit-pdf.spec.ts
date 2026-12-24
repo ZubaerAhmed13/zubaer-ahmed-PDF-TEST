@@ -203,7 +203,7 @@ test('applying and undoing a source text change keeps editable highlight pixels 
   await upload(page,source);
   await expect(page.locator('.df2-edit-native-highlight')).toHaveCount(1);
   const pixel=()=>highlightPixel(page,60,80);
-  await page.getByRole('button',{name:'Select existing content'}).click();
+  await expect(page.locator('[data-source-toggle]')).toHaveAttribute('aria-pressed','true');
   await page.locator('.df2-source-list button').filter({hasText:'Original searchable text'}).click();
   await page.getByLabel('Existing text',{exact:true}).fill('Revised searchable text');
   await page.getByRole('button',{name:'Apply change'}).click();

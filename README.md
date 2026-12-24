@@ -6,7 +6,7 @@ Production: https://zubaerahmed13.github.io/zubaer-ahmed-PDF-TEST/
 
 ## Current release
 
-**DocFlow 2.0 (v2.0.0)** rebuilds the interface around one document workspace. All 29 tools work in it. It can replace or remove supported PDF text and images, with shared undo and a preview of the saved PDF, and it can add new fillable text fields, checkboxes and dropdowns. Office to PDF needs the optional processing server, which stays off for users. See [delivery progress](docs/DELIVERY_PROGRESS.md), [native editing acceptance](docs/NATIVE_CONTENT_ACCEPTANCE.md) and [form acceptance](docs/FORMS_V2_ACCEPTANCE.md).
+**DocFlow 2.0 (v2.0.0)** rebuilds the interface around one document workspace. All 30 tools work in it. It can replace or remove supported PDF text and images, with shared undo and a preview of the saved PDF, and it can add new fillable text fields, checkboxes and dropdowns. The processing server is optional and stays off for users; Office files are converted on the device. See [delivery progress](docs/DELIVERY_PROGRESS.md), [native editing acceptance](docs/NATIVE_CONTENT_ACCEPTANCE.md) and [form acceptance](docs/FORMS_V2_ACCEPTANCE.md).
 
 ## Previous release: U1
 
@@ -24,7 +24,9 @@ Earlier releases: [A1.1 native highlights](docs/A1_1_RELEASE.md), [R7 product fi
 - Reading with search, bookmarks, links, comments list, text selection, night mode and printing.
 - Comments saved as standard PDF annotations (highlight, underline, strike out, drawing, lines, shapes, notes, stamps), and Fill & Sign with marks, date and drawn, typed or photographed signatures.
 - Numbering with position and Bates numbers, text/image watermarks, password protection with permissions.
-- Create PDF from photos and images; Export PDF as Word, Excel, PowerPoint, images or text; decoded embedded-image extraction.
+- On a computer, the layout follows current desktop PDF programs: document tabs that keep unsaved changes, a tool panel on the left, a small toolbar on the page, side panels with comments, bookmarks and pages, a menu, and keyboard shortcuts.
+- Create PDF from photos, images, and Word, Excel, PowerPoint and OpenDocument files, converted on the device by LibreOffice (WebAssembly); the other PDF tools open these files directly too.
+- Export PDF as Word, Excel, PowerPoint, images or text; decoded embedded-image extraction.
 - Supported visual AcroForm editing and flattening.
 - Selectable-text search/export, English/German OCR, text/pixel PDF comparison.
 - Document properties, local AES-256 protection/unlocking, selective JPEG optimisation.

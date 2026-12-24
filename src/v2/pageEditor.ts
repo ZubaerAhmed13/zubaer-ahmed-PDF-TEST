@@ -72,6 +72,7 @@ export class V2PageEditor {
     this.overlay.addEventListener('keydown',this.keyDown);
     this.panel.addEventListener('click',this.onClick);
     this.panel.addEventListener('change',this.onChange);
+    this.panel.addEventListener('input',this.onInput);
   }
   static async mount(paper:HTMLElement,canvas:HTMLCanvasElement,host:HTMLElement,file:File,draft:EditorDraft,mode:'edit'|'signature',inspection:OperationResult):Promise<V2PageEditor>{
     const font=await loadEditorFont();
@@ -171,7 +172,7 @@ export class V2PageEditor {
     this.history.commit(candidate);this.plan=this.history.current;this.commit(preview);
   }
   private frame():PageFrame|undefined{return this.frames[this.page-1];}
-  show(page:number):void {const next=Math.max(1,Math.min(page,this.frames.length)),moved=next!==this.page;if(moved){this.selected=null;this.inkId=null;this.gesture=null;}this.page=next;if(moved&&this.placing&&isTextMark(this.placing.kind))void this.loadWords();this.paint();this.paintPanel();this.native?.show(next);}
+  show(page:number):void {const next=Math.max(1,Math.min(page,this.frames.length)),moved=next!==this.page;if(moved){this.flushProperties();this.selected=null;this.inkId=null;this.gesture=null;}this.page=next;if(moved&&this.placing&&isTextMark(this.placing.kind))void this.loadWords();this.paint();this.paintPanel();this.native?.show(next);}
   private commit(preview?:ArrayBuffer):void{
     if(this.history.commit(this.plan)){
       this.plan=this.history.current;
@@ -406,8 +407,15 @@ export class V2PageEditor {
     }
     if(this.gesture)this.paintGesture();
   }
+  /** The object whose fields the panel shows. */
+  private shown:string|null=null;
   private paintPanel():void{
     if(this.destroyed)return;
+    // The page can finish drawing while someone is typing here, so the cursor goes back to where it was.
+    const active=document.activeElement,field=(active instanceof HTMLTextAreaElement||active instanceof HTMLInputElement)&&active.name&&active.closest('[data-editor-properties]')&&this.panel.contains(active)&&this.shown===this.selected?active:null;
+    const typing=field&&{name:field.name,value:field.value,start:field instanceof HTMLTextAreaElement?field.selectionStart:0,end:field instanceof HTMLTextAreaElement?field.selectionEnd:0};
+    // Leaving the field first stores its text; browsers disagree on what happens when a focused field is removed.
+    field?.blur();
     const tools=kinds.map(([kind,label])=>`<button type="button" data-editor-add="${kind}" ${this.placing?.kind===kind?'aria-pressed="true"':''}>${escaping(label)}</button>`).join('');
     const list=this.plan.objects.filter(o=>o.page===this.page).map(o=>
       `<button type="button" data-editor-select="${o.id}" aria-pressed="${o.id===this.selected}">${escaping(markNames[o.kind]??o.kind)} · ${escaping((o.text||'Object').slice(0,28))}</button>`).join('');
@@ -421,7 +429,9 @@ export class V2PageEditor {
       ${this.preserved>0?`<p class="df2-editor-note">${this.preserved} existing highlight${this.preserved===1?' is':'s are'} kept unchanged. Multi-region, locked and unsupported highlights are preserved.</p>`:''}`;
     this.panel.append(this.status);
     this.fileInput=this.panel.querySelector<HTMLInputElement>('[data-editor-image]');
-    this.paintProperties();
+    this.paintProperties();this.shown=this.selected;
+    const again=typing?this.panel.querySelector<HTMLInputElement|HTMLTextAreaElement>(`[data-editor-properties] [name="${typing.name}"]`):null;
+    if(typing&&again){if(again.type!=='color')again.value=typing.value;again.focus({preventScroll:true});if(again instanceof HTMLTextAreaElement)again.setSelectionRange(typing.start,typing.end);}
     if(this.overlay.querySelector('[data-text-overflow=true]'))this.status.textContent='Text exceeds its box or uses unsupported characters. Enlarge the box, reduce its size or change the text before exporting.';
     this.onState();
   }
@@ -457,6 +467,8 @@ export class V2PageEditor {
     if(node.hasAttribute('data-editor-duplicate')){this.duplicate();return;}
     if(node.dataset.editorSelect){this.selected=node.dataset.editorSelect;this.paint();this.paintPanel();return;}
   };
+  /** Text is kept with every letter; it becomes one undo step when the field is left. */
+  private onInput=(event:Event):void=>{const target=event.target;if(target instanceof HTMLTextAreaElement&&target.name==='editorText'&&this.applyProperty(target))this.paint();};
   private onChange=(event:Event):void=>{
     const target=event.target;
     if(target instanceof HTMLInputElement&&target.hasAttribute('data-editor-image')){
@@ -489,9 +501,8 @@ export class V2PageEditor {
   }
   private flushProperties():void{
     // Route changes and keyboard exports can happen before a focused input blurs.
-    const before=JSON.stringify(this.plan);
     this.panel.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-editor-properties] input,[data-editor-properties] textarea').forEach(input=>this.applyProperty(input));
-    if(JSON.stringify(this.plan)!==before)this.commit();
+    if(JSON.stringify(this.plan)!==JSON.stringify(this.history.current))this.commit();
   }
   dispose():void{
     if(this.destroyed)return;
@@ -506,6 +517,7 @@ export class V2PageEditor {
     this.overlay.removeEventListener('keydown',this.keyDown);
     this.panel.removeEventListener('click',this.onClick);
     this.panel.removeEventListener('change',this.onChange);
+    this.panel.removeEventListener('input',this.onInput);
     this.overlay.remove();this.tints.remove();this.panel.remove();
   }
 }

@@ -71,6 +71,7 @@ canvas[data-blank]{width:88px!important;height:120px!important;background:#fff;b
 .df2-permissions fieldset,.df2-bates{display:grid;gap:12px;margin:12px 0 0;padding:14px;border:1px solid var(--df2-line);border-radius:12px}.df2-permissions fieldset[hidden],.df2-bates[hidden]{display:none}.df2-permissions summary{padding:8px 0;font-weight:700;font-size:14px;cursor:pointer}.df2-permissions fieldset p{margin:0;font-size:13px;line-height:1.5;color:#56637b}
 .df2-redact-find{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-bottom:12px}.df2-redact-find label{display:grid;gap:5px;font-size:12px}.df2-redact-find input{min-width:0;width:100%;box-sizing:border-box;border:1px solid #ced6e4;border-radius:7px;padding:8px;font:inherit}
 .df2-source-properties [data-source-apply]{border-color:var(--df2-accent,#5b4fd6);background:var(--df2-accent,#5b4fd6);color:#fff;text-align:center;font-weight:650}.df2-source-look{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.df2-source-properties textarea{width:100%;min-height:104px;padding:9px;border:1px solid #b3bfce;border-radius:8px;font:inherit;font-size:14px;line-height:1.45;resize:vertical;field-sizing:content;max-height:38vh}.df2-source-properties input[type=color]{height:38px;padding:3px}.df2-source-properties label.df2-check{display:flex;align-items:center;gap:9px}.df2-source-properties label.df2-check input{width:18px;height:18px;padding:0}
+.df2-office-dialog{width:min(420px,calc(100vw - 32px));padding:26px;border:0;border-radius:18px;box-shadow:0 24px 70px rgba(20,28,60,.32)}.df2-office-dialog::backdrop{background:rgba(20,26,48,.5)}.df2-office-dialog h2{margin:0 0 6px;font-size:20px}.df2-office-dialog p{margin:6px 0;overflow-wrap:anywhere}.df2-office-dialog progress{width:100%;height:10px;margin:10px 0 2px;accent-color:var(--df2-accent,#5b4fd6)}.df2-office-dialog .df2-btn{width:100%;margin-top:12px}.df2-office-font-actions{display:flex;flex-wrap:wrap;gap:8px}.df2-office-font-actions label{position:relative;overflow:hidden}.df2-office-font-actions input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}[data-office-several][hidden],[data-office-sheets][hidden],[data-office-word][hidden],[data-office-slides][hidden]{display:none}
 /* Reading */
 .df2-reader-text .df2-text-end.df2-text-end{position:absolute;inset:100% 0 0;z-index:0;display:block;cursor:default;user-select:none;-webkit-user-select:none}.df2-reader-text[data-selecting] .df2-text-end.df2-text-end{top:0}
 .ph-pages{display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;min-width:100%}
@@ -190,7 +191,7 @@ canvas[data-blank]{width:88px!important;height:120px!important;background:#fff;b
   .df2-searchbox input{font-size:16px;min-height:46px}
   .df2-filters{padding:0 var(--ph-side) 6px;margin:0;gap:8px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
   .df2-filters button{flex:0 0 auto;min-height:40px;padding:6px 15px;font-size:14px;border-radius:20px}
-  .df2-quick-access{padding:0 var(--ph-side)}.df2-quick-access h3{margin:10px 0 0;font-size:13px}.df2-quick-tools{margin-top:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.df2-quick-tools a{flex:0 0 auto;min-height:44px}
+  .df2-quick-access{padding:0 var(--ph-side)}.df2-quick-access :is(h2,h3){margin:10px 0 0;font-size:13px}.df2-quick-tools{margin-top:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.df2-quick-tools a{flex:0 0 auto;min-height:44px}
   .df2-toolgrid{display:block}
   .df2-toolcard,.df2-toolcard:hover{display:flex;align-items:center;border:0;border-bottom:1px solid #eef0f5;border-radius:0;box-shadow:none;background:transparent;transform:none}
   .df2-toolcard>a{flex:1;min-width:0;min-height:68px!important;display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:14px;align-content:center;padding:10px 0 10px var(--ph-side);border:0;border-radius:0;background:transparent;box-shadow:none}
@@ -255,6 +256,7 @@ canvas[data-blank]{width:88px!important;height:120px!important;background:#fff;b
   .df2-work:has([data-options]:empty) .df2-mobile-options{display:none!important}
   .df2-run-arrow{display:none}
   .df2-work-bottom .df2-run-status{order:-1;flex:1 0 100%;max-width:none;font-size:13px;line-height:1.4;white-space:normal;text-align:center;color:#3f4b66}
+  .df2-work[data-tool=office-pdf] .df2-work-bottom:has([data-cancel-processing]:not([hidden])) .df2-run-status{display:block}
   .df2-work-bottom .df2-run-status[data-idle]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .ph-add{display:inline-flex}
   .ph-toolbar{display:flex;flex:1 1 0;min-width:0;justify-content:space-around;overflow-x:auto;scrollbar-width:none}

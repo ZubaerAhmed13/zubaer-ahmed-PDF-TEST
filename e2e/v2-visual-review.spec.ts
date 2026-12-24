@@ -9,7 +9,7 @@ test('capture full desktop and mobile product experience for visual design QA',a
   await mkdir(output,{recursive:true});
   await page.setViewportSize({width:1440,height:900});
   await page.goto(route+'#/');
-  await expect(page.getByRole('heading',{name:/Every document/})).toBeVisible();
+  await expect(page.getByRole('heading',{name:/Welcome to DocFlow/})).toBeVisible();
   await page.screenshot({path:output+'/01-home-desktop.png',fullPage:true,animations:'disabled'});
   await page.goto(route+'#/tools/merge');
   await page.screenshot({path:output+'/02-upload-desktop.png',fullPage:true,animations:'disabled'});

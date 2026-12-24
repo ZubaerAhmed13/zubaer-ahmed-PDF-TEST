@@ -13,8 +13,8 @@ describe('plain-language tool search',()=>{
   it('shows every tool for an empty or generic search and nothing for nonsense',()=>{
     expect(ids('')).toHaveLength(v2Tools.length);expect(ids('pdf')).toHaveLength(v2Tools.length);expect(ids('zzzz')).toEqual([]);
   });
-  it('says plainly that Office conversion is unavailable instead of matching password tools',()=>{
-    expect(ids('word')).toEqual(['pdf-to-images']);expect(ids('pdf to excel')).toEqual(['pdf-to-images']);expect(ids('word to pdf')).toEqual([]);expect(noToolMessage('word')).toContain('not available yet');expect(noToolMessage('zzzz')).toContain('No tool matches');
+  it('finds the right direction for Word, Excel and PowerPoint',()=>{
+    expect(ids('word')).toEqual(['office-pdf','pdf-to-images']);expect(ids('pdf to excel')).toEqual(['pdf-to-images']);expect(ids('word to pdf')).toEqual(['office-pdf']);expect(ids('powerpoint in pdf')).toEqual(['office-pdf']);expect(noToolMessage).toContain('No tool matches');
   });
   it('gives every tool a specific main action',()=>expect(v2Tools.filter(tool=>tool.action==='Create file'||tool.action.startsWith('Run ')&&!['workflow','batch'].includes(tool.id))).toEqual([]));
 });

@@ -16,11 +16,11 @@ export const phoneTab=():PhoneTab=>location.hash==='#/all-tools'?'tools':locatio
 export type PhoneLayout='viewer'|'page'|'settings'|'grid'|'files'|'organize';
 const layouts:Record<string,PhoneLayout>={
   preview:'viewer','edit-pdf':'page',annotate:'page','sign-visual':'page',forms:'page','redact-secure':'page',organize:'organize',split:'grid','remove-pages':'grid','extract-pages':'grid','pdf-to-images':'grid',
-  merge:'files','images-to-pdf':'files',compare:'files',workflow:'files',batch:'files'
+  merge:'files','images-to-pdf':'files','office-pdf':'files',compare:'files',workflow:'files',batch:'files'
 };
 export const phoneLayout=(id:string):PhoneLayout=>layouts[id]??'settings';
 /** Short names leave room for undo, redo and Save in the top bar. */
-export const phoneTitle=(id:string,name:string):string=>({annotate:'Comment',organize:'Organize'})[id]??name;
+export const phoneTitle=(id:string,name:string):string=>({annotate:'Comment',organize:'Organize','office-pdf':'Office to PDF'})[id]??name;
 /** Tools that are mainly a set of choices show them straight away. */
 export const opensSettings=(id:string):boolean=>phoneLayout(id)==='settings'&&!['repair-pdf','metadata','extract-images'].includes(id)||id==='workflow'||id==='batch';
 /** These keep the page clear for editing, so Save sits in the top bar. */

@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/stage-ocr-assets.mjs && node scripts/stage-native-assets.mjs && vite",
-    "build": "node scripts/stage-ocr-assets.mjs && node scripts/stage-native-assets.mjs && tsc -b && vite build && node scripts/generate-sw.mjs",
+    "dev": "node scripts/stage-ocr-assets.mjs && node scripts/stage-office-engine.mjs && node scripts/stage-native-assets.mjs && vite",
+    "build": "node scripts/stage-ocr-assets.mjs && node scripts/stage-office-engine.mjs && node scripts/stage-native-assets.mjs && tsc -b && vite build && node scripts/generate-sw.mjs",
     "build:preview": "npm run build && node scripts/build-vercel-preview.mjs",
     "typecheck": "tsc -b --pretty false",
     "lint": "eslint .",
@@ -34,6 +34,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
     "@eslint/js": "9.39.5",
+    "@matbee/libreoffice-converter": "2.7.2",
     "@playwright/test": "1.62.1",
     "@types/node": "22.10.2",
     "eslint": "9.39.5",

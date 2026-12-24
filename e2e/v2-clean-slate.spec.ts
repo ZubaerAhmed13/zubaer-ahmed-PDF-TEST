@@ -11,7 +11,7 @@ async function pdf(name:string,width:number,pages=1) {
 }
 test('entirely new homepage and tools are navigable without legacy styles',async({page})=>{
   await page.goto(prefix+'#/');
-  await expect(page.getByRole('heading',{name:/Every document/})).toBeVisible();
+  await expect(page.getByRole('heading',{name:/Welcome to DocFlow/})).toBeVisible();
   await expect(page.locator('.df2-toolgrid')).toBeVisible();
   await expect(page.locator('.app-shell,.workspace-page,.legacy-live-preview')).toHaveCount(0);
   await page.getByRole('searchbox',{name:'Search PDF tools'}).fill('rotate');

@@ -3,7 +3,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'preview-public', 'coverage', 'playwright-report', 'test-results', 'legacy', 'src/vendor', 'public/ocr/**'] },
+  { ignores: ['dist', 'preview-public', 'coverage', 'playwright-report', 'test-results', 'legacy', 'src/vendor', 'public/ocr/**', 'public/office/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -26,6 +26,13 @@ export default tseslint.config(
     languageOptions: {
       ecmaVersion: 2022,
       globals: globals.node
+    }
+  },
+  {
+    files: ['public/office-worker.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      globals: globals.worker
     }
   },
   {

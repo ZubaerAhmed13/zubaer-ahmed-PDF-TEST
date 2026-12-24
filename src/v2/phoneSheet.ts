@@ -4,7 +4,17 @@ import {icon} from './icons';
 export const PHONE_QUERY='(max-width:740px),(max-height:520px) and (pointer:coarse)';
 export const isPhone=():boolean=>matchMedia(PHONE_QUERY).matches;
 
-export type SheetItem={icon:string;svg?:string;label:string;detail?:string;danger?:boolean;disabled?:boolean;checked?:boolean;run:()=>void};
+/** Where the last press happened. On a computer, menus open right there. */
+let pressed:HTMLElement|null=null;
+addEventListener('pointerdown',event=>{pressed=event.target instanceof Element?event.target.closest<HTMLElement>('button,a'):null;},true);
+function besideTrigger(dialog:HTMLDialogElement,trigger:HTMLElement|null):void{
+  const anchor=pressed?.isConnected?pressed:trigger;if(isPhone()||!anchor||anchor===document.body||!anchor.isConnected)return;
+  const box=anchor.getBoundingClientRect();if(!box.width)return;
+  dialog.classList.add('dt-popup');const width=dialog.offsetWidth,height=dialog.offsetHeight,gap=6,toolbar=!!anchor.closest('.ph-toolbar:not([data-top])');
+  const left=toolbar?box.right+gap:box.left,top=toolbar?box.top:box.bottom+gap;
+  dialog.style.left=Math.max(8,Math.min(innerWidth-width-8,left))+'px';dialog.style.top=Math.max(8,top+height>innerHeight-8?Math.min(innerHeight-height-8,Math.max(8,toolbar?innerHeight-height-8:box.top-height-gap)):top)+'px';
+}
+export type SheetItem={icon:string;svg?:string;label:string;detail?:string;/** Keyboard shortcut, shown at the end of the row. */keys?:string;danger?:boolean;disabled?:boolean;checked?:boolean;run:()=>void};
 export type SheetSection={title?:string;items:SheetItem[];grid?:boolean};
 /** Action sheet that slides up from the bottom. Tap outside, swipe down or press Escape to close it. */
 export function openSheet(title:string,sections:SheetSection[],subtitle=''):void{
@@ -30,6 +40,7 @@ export function openSheet(title:string,sections:SheetSection[],subtitle=''):void
       const text=document.createElement('span');text.className='ph-sheet-text';const strong=document.createElement('b');strong.textContent=item.label;text.append(strong);
       if(item.detail){const small=document.createElement('small');small.textContent=item.detail;text.append(small);}
       button.append(mark,text);
+      if(item.keys){const keys=document.createElement('kbd');keys.textContent=item.keys;button.append(keys);}
       if(item.checked!==undefined){button.setAttribute('aria-pressed',String(item.checked));if(item.checked){const tick=document.createElement('span');tick.className='ph-sheet-tick';tick.innerHTML=icon('check');button.append(tick);}}
       // File pickers and sharing need the original tap, so the action runs in the same event.
       button.addEventListener('click',()=>{chosen=true;dialog.close();item.run();});
@@ -48,7 +59,7 @@ export function openSheet(title:string,sections:SheetSection[],subtitle=''):void
     const finish=(event:PointerEvent)=>{if(start<0)return;const moved=event.clientY-start;start=-1;if(moved>90)dialog.close();else dialog.style.transform='';};
     node.addEventListener('pointerup',finish);node.addEventListener('pointercancel',finish);
   }
-  document.body.append(dialog);dialog.showModal();
+  document.body.append(dialog);dialog.showModal();besideTrigger(dialog,trigger);
 }
 /** Opens the system file or camera picker. Resolves with nothing when the person cancels. */
 export function pickFiles(accept:string,multiple:boolean,camera=false):Promise<File[]>{

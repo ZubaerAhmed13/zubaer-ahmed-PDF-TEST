@@ -32,6 +32,7 @@ const everyday:Record<string,string>={
   preview:'view read open reader show ansehen öffnen',
   workflow:'automate repeat steps several tools recipe',
   batch:'many multiple several files bulk mehrere',
+  'office-pdf':'word docx doc excel xlsx xls powerpoint pptx ppt office odt ods odp rtf convert create document spreadsheet slides umwandeln',
   'office-to-pdf':'word docx excel xlsx powerpoint pptx office convert'
 };
 const words=(text:string)=>text.toLowerCase().match(/[\p{L}\p{N}]+/gu)??[];
@@ -44,10 +45,11 @@ const keywords=new Map(tools.map(tool=>[tool.id,words(tool.keywords.join(' '))])
 const wantsOffice=(query:string)=>words(query).some(word=>/^(word|docx?|excel|xlsx?|powerpoint|pptx?|office)$/.test(word));
 
 const officeToPdf=(query:string)=>/(word|docx?|excel|xlsx?|powerpoint|pptx?|office)\W+(to|in|as|zu|nach|into)\W+(a\W+)?pdf/i.test(query);
+const pdfToOffice=(query:string)=>/pdf\W+(to|in|as|zu|nach|into)\W+(a\W+)?(word|docx?|excel|xlsx?|powerpoint|pptx?|office)/i.test(query)||/export/i.test(query);
 /** Ranks tools by how many typed words they match at the start of a word: names first, then everyday words, then descriptions. */
 export function findTools(list:readonly V2Tool[],query:string):V2Tool[]{
-  // Export PDF writes Word, Excel and PowerPoint files; the other direction needs the optional server.
-  if(wantsOffice(query)&&!list.some(tool=>tool.id==='office-to-pdf'))return officeToPdf(query)?[]:list.filter(tool=>tool.id==='pdf-to-images');
+  // Export PDF writes Word, Excel and PowerPoint files; the Office tool works in the other direction.
+  if(wantsOffice(query)){const to=list.filter(tool=>tool.id==='office-pdf'||tool.id==='office-to-pdf'),from=list.filter(tool=>tool.id==='pdf-to-images');return officeToPdf(query)?to:pdfToOffice(query)?from:[...to,...from];}
   const typed=words(query),terms=typed.filter(word=>!ignored.has(word));
   if(!terms.length)return typed.length&&!typed.some(word=>word.startsWith('pdf'))?list.filter(tool=>typed.every(word=>nameWords(tool).some(item=>item.startsWith(word)))):[...list];
   const scored=list.map((tool,index)=>{
@@ -60,6 +62,4 @@ export function findTools(list:readonly V2Tool[],query:string):V2Tool[]{
   const named=scored.filter(item=>terms.every(term=>nameWords(item.tool).some(word=>word.startsWith(term))));
   return (named.length?named:scored.filter(item=>item.hits===best)).sort((a,b)=>b.score-a.score||a.index-b.index).map(item=>item.tool);
 }
-export function noToolMessage(query:string):string{
-  return wantsOffice(query)?'Creating a PDF from Word, Excel or PowerPoint is not available yet. Export PDF makes these files from a PDF.':'No tool matches that. Try a word like merge, sign or smaller.';
-}
+export const noToolMessage='No tool matches that. Try a word like merge, sign or smaller.';

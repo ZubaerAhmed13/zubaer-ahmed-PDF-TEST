@@ -16,6 +16,8 @@ The application:
 - creates temporary Blob URLs for generated downloads and revokes them when the workspace is reset or closed;
 - runs Protect PDF and Unlock PDF in a local qpdf 12.3.2 WebAssembly worker bundled with the application;
 - deliberately bypasses project-recovery autosave for Protect PDF and Unlock PDF, so password fields are not persisted by that recovery system;
+- converts Word, Excel and PowerPoint files in a local LibreOffice WebAssembly worker; the converter and fonts come from the same website and are kept in Cache Storage after first use;
+- reloads the page once before the very first Office conversion if the browser needs it. Only for that reload, the chosen files are held in Cache Storage on the device; they are deleted as soon as the page is back, and nothing is kept if two minutes have passed;
 - clears security password fields after completion/failure and when the security workspace closes.
 
 Automated encryption certification checks that its known test password is absent from DocFlow localStorage and the project-state IndexedDB snapshot after a Protect PDF operation. This is evidence for those DocFlow-managed storage locations and the tested implementation; it is not a claim about browser extensions, operating-system memory, swap, device compromise, screenshots, or other software outside DocFlow's control.
