@@ -14,7 +14,7 @@ export async function checkAvailability(base, expectedBuild, expectedVersion, fe
   if (identity.format !== 'docflow-release' || identity.schema !== 1 || identity.build !== expectedBuild || identity.version !== expectedVersion) throw Error('Release identity differs from the expected build/version.');
   const html = await (await get('./')).text();
   const entry = html.match(/<script\b[^>]*type="module"[^>]*src="([^"]+)"/i)?.[1];
-  if (!html.includes('<div id="app"></div>') || !entry) throw Error('Application shell or module entry is missing.');
+  if (!html.includes('<div id="app">') || !entry) throw Error('Application shell or module entry is missing.');
   const url = new URL(entry, root);
   if (url.origin !== root.origin || !url.pathname.startsWith(root.pathname) || !url.pathname.endsWith('.js') || url.search || url.hash) throw Error('Unexpected application entry.');
   const js = await get(url.href);

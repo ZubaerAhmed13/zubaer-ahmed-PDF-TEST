@@ -8,7 +8,7 @@ describe('read-only availability probe', () => {
     if (path.endsWith('release.json')) return new Response(JSON.stringify(changed ? { ...identity, build: 'b'.repeat(40) } : identity));
     if (path.endsWith('manifest.webmanifest')) return new Response(JSON.stringify({ start_url: './', scope: './' }));
     if (path.endsWith('.js')) return new Response('console.log("app")', { headers: { 'Content-Type': 'application/javascript' } });
-    return new Response('<div id="app"></div><script type="module" src="/app/assets/main.js"></script>');
+    return new Response('<div id="app"><noscript><ul><li><a href="./tools/merge-pdf/">Merge PDF</a></li></ul></noscript></div><script type="module" src="/app/assets/main.js"></script>');
   };
   it('checks identity, shell, local entry asset and PWA manifest', async () => {
     await expect(checkAvailability('https://example.test/app/', identity.build, '0.9.0', fixture())).resolves.toMatchObject({ version: '0.9.0', build: identity.build, checks: 4 });
