@@ -17,6 +17,6 @@ describe('pages about the tools', () => {
   it('accepts only file types that the tool can open', async () => {
     for (const page of pages) { const tool = getTool(page.tool)!, allowed = new Set(tool.accepts.split(',')); for (const type of page.accept.split(',')) expect(allowed.has(type), `${page.slug} ${type}`).toBe(true); expect(!!page.multiple && !tool.multiple, page.slug).toBe(false); }
     // The storage name is shared by a page script without a build step and by the app.
-    const [script, app] = await Promise.all(['scripts/tool-pages/page.js', 'src/v2/pageHandoff.ts'].map(path => readFile(path, 'utf8'))); for (const text of [script, app]) { expect(text).toContain("'docflow-page-handoff'"); expect(text).toContain('page-handoff/'); }
+    const [script, app] = await Promise.all(['scripts/tool-pages/page.js', 'src/v2/pageHandoff.ts'].map(path => readFile(path, 'utf8'))); for (const text of [script, app]) { expect(text).toContain("'docflow-page-handoff'"); expect(text).toContain("createObjectStore('files')"); }
   });
 });

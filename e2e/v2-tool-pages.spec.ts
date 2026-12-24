@@ -31,10 +31,10 @@ test('files from the page open in the right tool with the right settings, and ar
   await page.goto(base+'tools/pdf-to-excel/');await page.locator('[data-files]').setInputFiles({name:'photo.txt',mimeType:'text/plain',buffer:Buffer.from('x')});await expect(page.getByRole('status')).toHaveText('“photo.txt” does not fit here. Choose PDF files.');
   await page.locator('[data-files]').setInputFiles(await pdf('Zahlen & Köln.pdf'));await expect(page.locator('.df2-work').or(page.locator('.ph-toast')),messages.join(' | ')).toBeVisible();expect(messages).toEqual([]);await expect(page.locator('.df2-work')).toBeVisible();await expect(page).toHaveURL(/#\/tools\/pdf-to-images/);
   await expect(page.locator('.df2-file')).toContainText('Zahlen & Köln.pdf');await expect(page.locator('[name=format]')).toHaveValue('xlsx');await expect(page.locator('[data-page-label]')).toContainText('1');
-  expect(await page.evaluate(async()=>[await caches.has('docflow-page-handoff'),sessionStorage.getItem('docflow-page-handoff')])).toEqual([false,null]);
+  expect(await page.evaluate(async()=>[(await indexedDB.databases()).some(item=>item.name==='docflow-page-handoff'),sessionStorage.getItem('docflow-page-handoff')])).toEqual([false,null]);
   // Left behind by a tab that was closed in between.
-  await page.evaluate(async()=>{await(await caches.open('docflow-page-handoff')).put('/old',new Response('x',{headers:{'x-docflow-at':String(Date.now()-300_000)}}));});await page.goto('about:blank');await page.goto(base);
-  await expect.poll(()=>page.evaluate(()=>caches.has('docflow-page-handoff'))).toBe(false);
+  await page.evaluate(()=>new Promise<void>(resolve=>{const opening=indexedDB.open('docflow-page-handoff',1);opening.onupgradeneeded=()=>{opening.result.createObjectStore('files').put({name:'old.pdf',type:'',at:Date.now()-300_000,bytes:new ArrayBuffer(1)},0);};opening.onsuccess=()=>{opening.result.close();resolve();};}));await page.goto('about:blank');await page.goto(base);
+  await expect.poll(()=>page.evaluate(async()=>(await indexedDB.databases()).some(item=>item.name==='docflow-page-handoff'))).toBe(false);
   await page.goto(base+'tools/merge-pdf/');await page.locator('[data-files]').setInputFiles([await pdf('a.pdf'),await pdf('b.pdf')]);await expect(page.locator('.df2-file')).toHaveCount(2);
 });
 test('the app links to the pages, and the pages stay reachable after the app was installed for offline use',async({page,browserName})=>{
