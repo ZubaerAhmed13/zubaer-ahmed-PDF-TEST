@@ -1,0 +1,55 @@
+name: Check the Vercel site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths: ['vercel.json', '.github/workflows/vercel-check.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docflow-vercel-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vercel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOCFLOW_PRODUCTION_BASE_URL: https://docflow-pdf-tools.vercel.app/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        timeout-minutes: 8
+        run: npx playwright install --with-deps chromium
+      - name: Wait until Vercel has published this version
+        if: github.event_name == 'push'
+        run: |
+          for i in $(seq 1 60); do
+            node scripts/check-availability.mjs "$DOCFLOW_PRODUCTION_BASE_URL" "$GITHUB_SHA" && exit 0
+            sleep 10
+          done
+          exit 1
+      # A small selection with real files: every full run would use several gigabytes of the monthly data allowance.
+      - name: Use the real tools on the Vercel site
+        run: |
+          cp -r e2e e2e-root
+          grep -rl 'zubaer-ahmed-PDF-TEST' e2e-root | xargs sed -i 's#/zubaer-ahmed-PDF-TEST/#/#g'
+          sed "s#'./e2e'#'./e2e-root'#" playwright.production.config.ts > playwright.vercel.config.ts
+          npx playwright test --config=playwright.vercel.config.ts --project=chromium v2-release v2-office-pdf v2-ocr v2-tool-pages v2-qpdf-security
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vercel-playwright
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
