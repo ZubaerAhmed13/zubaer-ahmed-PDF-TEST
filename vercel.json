@@ -6,10 +6,9 @@
   "outputDirectory": "dist",
   "trailingSlash": true,
   "git": { "deploymentEnabled": { "**": false, "main": true } },
-  "crons": [
-    { "path": "/api/health/", "schedule": "41 8 * * *" },
-    { "path": "/api/health/", "schedule": "41 18 * * *" }
-  ],
+  "schedules": {
+    "keep-awake": { "schedule": "7 4,10,16,22 * * *", "path": "/api/health/", "requestMethod": "GET" }
+  },
   "headers": [
     {
       "source": "/(.*)",
