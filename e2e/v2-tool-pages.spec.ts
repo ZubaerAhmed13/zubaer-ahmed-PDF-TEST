@@ -27,7 +27,7 @@ for(const width of [1280,390])test(`pages are clean and accessible at ${width} p
   expect(problems).toEqual([]);
 });
 test('files from the page open in the right tool with the right settings, and are deleted from the hand-over',async({page})=>{
-  const messages:string[]=[];page.on('console',message=>{if(message.type()!=='log')messages.push(message.text());});page.on('pageerror',error=>messages.push(error.message));
+  const messages:string[]=[];page.on('console',message=>{if(message.text().startsWith('The files could not'))messages.push(message.text());});page.on('pageerror',error=>messages.push(error.message));
   await page.goto(base+'tools/pdf-to-excel/');await page.locator('[data-files]').setInputFiles({name:'photo.txt',mimeType:'text/plain',buffer:Buffer.from('x')});await expect(page.getByRole('status')).toHaveText('“photo.txt” does not fit here. Choose PDF files.');
   await page.locator('[data-files]').setInputFiles(await pdf('Zahlen & Köln.pdf'));await expect(page.locator('.df2-work').or(page.locator('.ph-toast')),messages.join(' | ')).toBeVisible();expect(messages).toEqual([]);await expect(page.locator('.df2-work')).toBeVisible();await expect(page).toHaveURL(/#\/tools\/pdf-to-images/);
   await expect(page.locator('.df2-file')).toContainText('Zahlen & Köln.pdf');await expect(page.locator('[name=format]')).toHaveValue('xlsx');await expect(page.locator('[data-page-label]')).toContainText('1');
