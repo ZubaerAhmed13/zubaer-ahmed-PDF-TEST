@@ -6,7 +6,10 @@ export interface RedactStyle { color: [number, number, number]; label: string }
 export interface PageOutcome { page: number; removed: string[]; letters: number; pictures: number; drawings: number; asPicture: boolean; reason: string }
 export interface RedactOutcome { bytes: Uint8Array; pages: PageOutcome[]; leftover: { text: string; pages: number[] }[] }
 export type EncodeJpeg = (rgba: Uint8ClampedArray, width: number, height: number) => Promise<Uint8Array>;
+/** Letters and outlines of a page in PDF coordinates. */
+export interface PageContents { letters: { char: string; box: Area }[]; shapes: { box: Area; plain: boolean }[] }
 export interface Redactor {
+  contents(source: Uint8Array, visit: (page: number, contents: PageContents) => void): void;
   /** Exact boxes of text, one for each line that a match covers. */
   find(source: Uint8Array, match: (text: string) => readonly (readonly [number, number])[], limit: number): { page: number; areas: Area[] }[];
   redact(source: Uint8Array, marks: ReadonlyMap<number, Area[]>, style: RedactStyle, encode: EncodeJpeg | undefined, progress: (done: number, total: number) => void): Promise<RedactOutcome>;
@@ -289,6 +292,23 @@ export async function createRedactor(wasmBinary: Uint8Array): Promise<Redactor> 
     } finally { if (doc) p.FPDF_CloseDocument(doc); free(ptr); }
   }
   return {
+    contents(source, visit) {
+      const ptr = alloc(source.length); let doc = 0;
+      try {
+        m.HEAPU8.set(source, ptr); doc = p.FPDF_LoadMemDocument(ptr, source.length, ''); if (!doc) throw Error('This PDF could not be read. Try Repair PDF first.');
+        for (let number = 1; number <= p.FPDF_GetPageCount(doc); number++) {
+          const page = p.FPDF_LoadPage(doc, number - 1); if (!page) continue; const shapes: PageContents['shapes'] = [];
+          const walk = (container: number, form: Matrix, nested: boolean): void => {
+            const count = nested ? p.FPDFFormObj_CountObjects(container) : p.FPDFPage_CountObjects(page);
+            for (let i = 0; i < count && shapes.length < 20000; i++) {
+              const object = nested ? p.FPDFFormObj_GetObject(container, i) : p.FPDFPage_GetObject(page, i), type = p.FPDFPageObj_GetType(object);
+              if (type === FORM) walk(object, times(matrixOf(object), form), true); else if (type === PATH) shapes.push(...readPath(p.FPDFPath_CountSegments(object), k => p.FPDFPath_GetPathSegment(object, k), times(matrixOf(object), form)).map(part => ({ box: part.box, plain: part.simple })));
+            }
+          };
+          try { walk(page, unit, false); visit(number, { letters: lettersOf(page).all.flatMap(({ code, box }) => code && box.right > box.left ? [{ char: String.fromCodePoint(code), box }] : []), shapes }); } finally { p.FPDF_ClosePage(page); }
+        }
+      } finally { if (doc) p.FPDF_CloseDocument(doc); free(ptr); }
+    },
     find(source, match, limit) {
       const ptr = alloc(source.length), list: { page: number; areas: Area[] }[] = []; let doc = 0, count = 0;
       try {

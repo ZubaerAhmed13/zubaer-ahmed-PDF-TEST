@@ -24,6 +24,7 @@ import {validateInputBudget} from '../pdf/resourceBudget';
 import {extractEmbeddedImages} from '../pdf/embeddedImages';
 import {V2Reader} from './reader';
 import {V2Redaction,createRedactionDraft} from './redaction';
+import type {NewFormField} from '../pdf/formFieldDefinitions';
 import type {RedactionRect} from '../pdf/secureRasterRedaction';
 import {redactPdf,REDACTION_MAX_BYTES,REDACTION_MAX_PAGES} from '../pdf/secureRasterRedaction';
 import {mountSignaturePad} from '../app/signaturePad';
@@ -996,7 +997,7 @@ class DocFlowV2 {
         const host=this.root.querySelector<HTMLElement>('[data-form-host]'),paper=this.root.querySelector<HTMLElement>('.df2-canvas-paper');
         if(host&&paper){this.formFiller=new V2FormFiller(host,canvas,paper,this.formDraft,()=>this.invalidateResult(),page=>this.showPage(page),()=>{const button=this.root.querySelector<HTMLElement>('[data-mobile-options]');if(button?.getClientRects().length){this.root.querySelector('[data-options-pane]')?.classList.add('opened');button.setAttribute('aria-expanded','true');}});
           const filler=this.formFiller,builderHost=this.root.querySelector<HTMLElement>('[data-form-builder]');
-          if(builderHost)this.formBuilder=new V2FormBuilder(builderHost,canvas,paper,this.formDraft.builder,controller.pageCount,()=>filler.fieldNames,()=>this.invalidateResult(),page=>this.showPage(page),()=>this.busy);
+          if(builderHost)this.formBuilder=new V2FormBuilder(builderHost,canvas,paper,this.formDraft.builder,controller.pageCount,()=>filler.fieldNames,()=>this.invalidateResult(),page=>this.showPage(page),()=>this.busy,async()=>JSON.parse(String((await runWorkerOperation('forms-detect',[{name:file.name,type:file.type,buffer:await file.arrayBuffer()}],{},()=>{}).result).info?.fields??'[]')) as NewFormField[]);
           this.updateFormTask();await filler.load(file);if(generation!==this.renderId)return;}
       }
       if(inspection&&(isEditor(toolId)||toolId==='sign-visual')){

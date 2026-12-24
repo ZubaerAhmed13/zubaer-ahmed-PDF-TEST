@@ -43,7 +43,7 @@ describe('form field creation',()=>{
   it('rejects invalid definitions without producing a document',async()=>{
     const file=await sample();
     await expect(run(file,[])).rejects.toThrow(/at least one/);
-    await expect(run(file,Array.from({length:41},(_,index)=>text({name:'F'+index})))).rejects.toThrow(/up to 40/);
+    await expect(run(file,Array.from({length:301},(_,index)=>text({name:'F'+index})))).rejects.toThrow(/up to 300/);
     await expect(run(file,[text(),text()])).rejects.toThrow(/unique/);
     await expect(run(file,[text({name:'a.b'})])).rejects.toThrow(/without dots/);
     await expect(run(file,[text({left:90})])).rejects.toThrow(/fit entirely/);
@@ -59,5 +59,11 @@ describe('form field creation',()=>{
     signature.set(PDFName.of('ByteRange'),signed.context.obj([0,1,2,3].map(value=>PDFNumber.of(value))));signature.set(PDFName.of('Contents'),PDFString.of('x'));
     signed.catalog.set(PDFName.of('TestSignature'),signed.context.register(signature));
     await expect(run(await input(signed),[text()])).rejects.toThrow(/certificate signature/);
+  });
+  it('adds radio groups, lists, dates and signature fields',async()=>{
+    const at=(top:number,over={})=>({page:1,left:10,top,width:20,height:5,required:false,...over}),result=await run(await sample(),[at(5,{type:'radio',name:'Size',choice:'Small',width:4}),at(12,{type:'radio',name:'Size',choice:'Large',width:4}),at(20,{type:'list',name:'Extras',choices:['Cheese','Olives']}),at(30,{type:'date',name:'Birthday'}),at(40,{type:'signature',name:'Signature'})]);
+    const doc=await PDFDocument.load(result.outputs[0]!.buffer),form=doc.getForm();expect(form.getRadioGroup('Size').getOptions()).toEqual(['Small','Large']);form.getRadioGroup('Size').select('Large');expect(form.getOptionList('Extras').getOptions()).toEqual(['Cheese','Olives']);
+    expect(form.getTextField('Birthday').acroField.dict.lookup(PDFName.of('AA'),PDFDict).toString()).toContain('AFDate_FormatEx');expect(form.getSignature('Signature').acroField.dict.lookup(PDFName.of('FT'))).toBe(PDFName.of('Sig'));expect(doc.getPage(0).node.Annots()!.size()).toBe(5);await doc.save();
+    await expect(run(await sample(),[at(5,{type:'radio',name:'Size',choice:'Small'}),at(12,{type:'radio',name:'Size',choice:'Small'})])).rejects.toThrow(/more than once/);await expect(run(await sample(),[at(5,{type:'radio',name:'Size',choice:''})])).rejects.toThrow(/needs an answer/);
   });
 });

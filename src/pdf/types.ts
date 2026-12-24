@@ -48,6 +48,7 @@ export type WorkerOperation =
   | 'forms-create'
   | 'redact'
   | 'redact-find'
+  | 'forms-detect'
   | 'crop'
   | 'metadata-edit'
   | 'annotate'

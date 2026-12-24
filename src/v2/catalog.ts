@@ -48,7 +48,7 @@ const descriptions:Record<string,string>={
   'images-to-pdf':'Turn photos (also HEIC from iPhones), scans, and Word, Excel or PowerPoint files into a PDF. Everything stays on this device.',
   'pdf-to-images':'Turn a PDF into an editable Word, Excel or PowerPoint file, or export pages as images or text. Everything stays on this device.',
   'extract-images':'Extract supported embedded raster images, review them visually and download PNGs individually or in a ZIP.',
-  forms:'Fill existing form fields, or add new text fields, checkboxes and dropdowns to a PDF. XFA forms are not supported.',
+  forms:'Fill in a form, or turn a printed form into one that people can fill in: DocFlow finds the lines and boxes for you.',
   'redact-secure':'Remove private text, pictures and drawings from a PDF for good. The rest stays sharp and selectable.',
   preview:'Read PDF pages, select text, navigate with thumbnails or a page number, and download your unchanged original.',
   ocr:'Make scans and photos of text searchable, in 38 languages. The page keeps its look, and you also get the text as a file.'

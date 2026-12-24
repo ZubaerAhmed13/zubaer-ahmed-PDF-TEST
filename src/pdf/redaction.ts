@@ -1,10 +1,12 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName } from 'pdf-lib';
 import wasmUrl from '@embedpdf/pdfium/pdfium.wasm?url';
 import { visibleFrame } from './directEdit';
 import { displaySize, pdfBounds, toDisplay } from './editModel';
 import { findPattern, findWords, redactPatterns, type RedactPattern } from './redactPatterns';
 import { cleanAfterRedaction, separatePages } from './redactCleanup';
 import type { Area, EncodeJpeg, Redactor } from './redactPdfium';
+import { asNewField, detectFields, type PageLayout } from './formDetection';
+import { MAX_NEW_FIELDS, type NewFormField } from './formFieldDefinitions';
 import type { InputFile, OperationProgress, OperationResult } from './types';
 
 export interface RedactionMark { page: number; x: number; y: number; width: number; height: number }
@@ -64,3 +66,17 @@ export async function findRedactions(files: InputFile[], options: Record<string,
   const pattern = typeof options.pattern === 'string' && options.pattern in redactPatterns ? options.pattern as RedactPattern : undefined;
   return { outputs: [], info: { marks: JSON.stringify(await findWith(await engine(), new Uint8Array(files[0]!.buffer), { query: String(options.query ?? ''), whole: options.whole === true, pattern })) } };
 }
+/** Suggests form fields for every page of a printed form. */
+export async function detectWith(engine: Redactor, source: Uint8Array): Promise<NewFormField[]> {
+  const doc = await PDFDocument.load(source, { updateMetadata: false }), fields: NewFormField[] = [], names = new Set(doc.getForm().getFields().map(field => field.getName()));
+  engine.contents(source, (number, { letters, shapes }) => {
+    if (fields.length >= MAX_NEW_FIELDS) return;
+    const page = doc.getPage(number - 1), frame = visibleFrame(page), { width, height } = displaySize(frame);
+    const place = (box: Area): { x: number; y: number; width: number; height: number } => { const a = toDisplay(frame, box.left, box.bottom), b = toDisplay(frame, box.right, box.top); return { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), width: Math.abs(a[0] - b[0]), height: Math.abs(a[1] - b[1]) }; };
+    const taken = (page.node.Annots()?.asArray() ?? []).flatMap(ref => { const item = doc.context.lookup(ref); if (!(item instanceof PDFDict) || item.lookup(PDFName.of('Subtype')) !== PDFName.of('Widget')) return []; const rect = item.lookup(PDFName.of('Rect')); if (!(rect instanceof PDFArray)) return []; const { x, y, width: w, height: h } = rect.asRectangle(); return [place({ left: x, bottom: y, right: x + w, top: y + h })]; });
+    const layout: PageLayout = { page: number, width, height, letters: letters.map(({ char, box }) => ({ char, ...place(box) })), shapes: shapes.map(({ box, plain }) => ({ plain, ...place(box) })), taken };
+    fields.push(...detectFields(layout, names).map(field => asNewField(field, layout)));
+  });
+  return fields.slice(0, MAX_NEW_FIELDS);
+}
+export async function detectFormFields(files: InputFile[]): Promise<OperationResult> { return { outputs: [], info: { fields: JSON.stringify(await detectWith(await engine(), new Uint8Array(files[0]!.buffer))) } }; }

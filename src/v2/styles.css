@@ -639,7 +639,7 @@ body:has(.update-banner) .df2-work { height:auto; min-height:0; flex:1; }
 /* Form builder: new AcroForm fields placed on the page. */
 .df2-form-builder p{font-size:12px;line-height:1.6}
 .df2-form-builder[hidden],[data-form-host][hidden],[data-form-fill-options][hidden],[data-form-create-note][hidden]{display:none}
-.df2-builder-add{display:grid;gap:7px}
+.df2-builder-add{display:grid;grid-template-columns:1fr 1fr;gap:7px}.df2-form-builder .df2-builder-find{width:100%;margin:0 0 10px;padding:11px;border:0;border-radius:9px;background:var(--df2-accent,#5548c8);color:#fff;font:inherit;font-weight:650;cursor:pointer}.df2-form-builder .df2-builder-find:disabled{opacity:.6}
 .df2-form-builder button{min-height:44px;padding:9px 11px;border:1px solid #c3ccdd;border-radius:9px;background:#fff;color:#263552;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .df2-form-builder button:disabled{opacity:.45;cursor:not-allowed}
 .df2-form-builder details{margin:9px 0;border:1px solid #d8deeb;border-radius:10px;background:#fff}

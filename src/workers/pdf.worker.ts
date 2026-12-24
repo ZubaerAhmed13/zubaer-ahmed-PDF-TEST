@@ -11,7 +11,7 @@ import type { OperationResult, WorkerRequest, WorkerResponse } from '../pdf/type
 import { inspectDocument } from '../pdf/documentInspection';
 import { inspectDirectEdit } from '../pdf/directEdit';
 import {applyEditorChanges,inspectNativeContent,previewNativeContent} from '../pdf/nativeEditing';
-import { findRedactions, redactContent } from '../pdf/redaction';
+import { detectFormFields, findRedactions, redactContent } from '../pdf/redaction';
 import { preflightWorkflow } from '../workflows/workflowPreflight';
 import type { WorkflowStep } from '../workflows/workflowEngine';
 
@@ -38,6 +38,7 @@ const handlers = {
   'forms-create': createFormFields,
   'redact': redactContent,
   'redact-find': findRedactions,
+  'forms-detect': detectFormFields,
   crop: cropPdf,
   'metadata-edit': editMetadata,
   annotate: annotatePdf,
