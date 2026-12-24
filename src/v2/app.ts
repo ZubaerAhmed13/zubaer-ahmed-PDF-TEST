@@ -115,7 +115,7 @@ function toolOptions(id:string):string{
     case 'unlock-pdf': return `<label class="df2-control"><span>PDF password</span><input type="password" name="securityPassword" autocomplete="current-password" maxlength="127" required></label><p class="df2-organize-warning">Only unlock PDFs you are authorised to access. Enter the existing PDF password; qpdf validates it before removing encryption.</p>`;
     case 'repair-pdf': return `<p class="df2-organize-warning">Attempts to recover damaged PDF cross-references and rewrite structure. This cannot reconstruct missing text, images, or irreparably damaged pages.</p>`;
     case 'text-search': return field('query','Search phrase (optional)','')+`<p class="df2-organize-warning">Find text that is already selectable in the PDF and export plain text and Markdown. Scanned pages require OCR. The PDF itself is not modified.</p>`;
-    case 'compare': return select('mode','Comparison',[['both','Text + visual'],['text','Text only'],['visual','Visual only']])+select('maxPages','Check first pages',[['10','10 pages'],['20','20 pages'],['35','35 pages'],['50','50 pages']])+`<p class="df2-organize-warning">Upload exactly two PDFs, A then B. Matches are heuristic; visually small edits may not be detected. Reports are for review, not legal certification.</p>`;
+    case 'compare': return select('mode','Comparison',[['both','Text + visual'],['text','Text only'],['visual','Visual only']])+select('maxPages','Pages to check',[['500','All pages'],['20','First 20 pages'],['50','First 50 pages'],['100','First 100 pages']])+`<p class="df2-organize-warning">Add exactly two PDFs: first the old version, then the new one. Moved, new and missing pages are found too. Very small visual changes can be missed.</p>`;
     case 'pdf-to-images': return select('format','Format',[['docx','Word document (.docx)'],['xlsx','Excel workbook (.xlsx)'],['pptx','PowerPoint presentation (.pptx)'],['png','PNG image · lossless'],['jpeg','JPG image · smaller'],['text','Text · TXT and Markdown']])+'<p class="df2-organize-warning" data-export-office></p><div data-export-word>'+select('wordLayout','Layout',[['auto','Best match for every page'],['exact','Exact · everything keeps its place'],['flow','Flowing text · easiest to rewrite']])+'</div><div class="df2-export-images" data-export-images>'+select('scale','Image resolution',[['1','Standard · 1×'],['1.5','High · 1.5×'],['2','Very high · 2×']])+select('imageOutput','Save as',[['zip','One ZIP file'],['files','Separate images (up to 30)']])+'</div><div class="df2-export-images" data-export-pages>'
       +`<label class="df2-control">Pages to export<input name="pages" aria-describedby="df2-image-export-pages" placeholder="All pages"></label>
       <p id="df2-image-export-pages" class="df2-organize-warning">Select thumbnails or enter page ranges like 2, 4-6. A blank field exports every page. Selecting a thumbnail starts a page list.</p></div><p class="df2-organize-warning" data-export-text hidden>Exports the selectable text of the whole PDF. Scanned pages need OCR first.</p>`;
@@ -1448,7 +1448,7 @@ class DocFlowV2 {
         this.cancel=()=>{cancelled=true;};
         const comparison=await comparePdfs(input[0]!.buffer,input[1]!.buffer,
           {mode:options.mode==='text'||options.mode==='visual'?options.mode:'both',
-           maxPages:Number(options.maxPages??20)},
+           maxPages:Number(options.maxPages??500)},
           (done,total)=>progressMessage('Comparing page pair '+done+' of '+total+' · '+Math.round(done*100/Math.max(1,total))+'%'),
           ()=>cancelled||generation!==this.processingGeneration);
         if(cancelled||generation!==this.processingGeneration)return;
@@ -1457,6 +1457,8 @@ class DocFlowV2 {
           comparison.report.arrayBuffer().then(buffer=>({name:'comparison-report.txt',type:'text/plain',buffer})),
           comparison.htmlReport.arrayBuffer().then(buffer=>({name:'comparison-report.html',type:'text/html',buffer}))
         ]);
+        const marked=options.mode==='visual'?null:await import('../pdf/comparisonMarks').then(async({markChanges})=>markChanges(await this.files[1]!.arrayBuffer(),comparison.rows)).catch(()=>null);if(cancelled||generation!==this.processingGeneration)return;
+        if(marked)outputs.push({name:'new-version-with-changes-marked.pdf',type:'application/pdf',buffer:marked.slice().buffer});
         result={outputs,info:{leftPages:comparison.leftPages,rightPages:comparison.rightPages,
           pagesCompared:comparison.pagesCompared,changedPages:comparison.changedPages,limited:comparison.limited}};
       }else if(['protect-pdf','unlock-pdf','repair-pdf'].includes(tool.id)){

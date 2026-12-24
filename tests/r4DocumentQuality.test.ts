@@ -33,7 +33,12 @@ describe('R4 document quality', () => {
     const result = wordChanges('Pay 100 euros today', 'Pay 120 euros tomorrow');
     expect(result.changes.filter(c => c.kind === 'removed').map(c => c.text).join(' ')).toBe('100 today');
     expect(result.changes.filter(c => c.kind === 'added').map(c => c.text).join(' ')).toBe('120 tomorrow');
-    expect(wordChanges('a '.repeat(800), 'a').truncated).toBe(true);
+    expect(wordChanges('a '.repeat(800), 'a').truncated).toBe(false);
+    const long = wordChanges(Array.from({ length: 5000 }, (_, i) => 'old' + i).join(' '), 'x ' + Array.from({ length: 5000 }, (_, i) => 'new' + i).join(' ')); expect(long.truncated).toBe(true); expect(long.changes.map(c => c.kind)).toEqual(['removed', 'added']);
+  });
+  it('matches the pages of long documents quickly', () => {
+    const page = (i: number) => sig(`Chapter ${i} ` + Array.from({ length: 200 }, (_, k) => 'word' + (i * 7 + k * k) % 900).join(' ')), old = Array.from({ length: 400 }, (_, i) => page(i)), fresh = [...old.slice(0, 200), sig('A completely different inserted page'), ...old.slice(200)], start = performance.now(), rows = alignPages(old, fresh);
+    expect(rows).toHaveLength(401); expect(rows.filter(row => row.left === null).map(row => row.right)).toEqual([201]); expect(rows.some(row => row.moved)).toBe(false); expect(performance.now() - start).toBeLessThan(6000);
   });
   it('inverts quarter-turn and deskew transforms without clipping corners', () => {
     for (const angle of [0, 90, 180, 270, 4.5, -7.2, 94.5]) {
