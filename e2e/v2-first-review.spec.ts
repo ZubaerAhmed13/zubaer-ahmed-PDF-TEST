@@ -71,7 +71,8 @@ test('merge controls are fully visible and usable on a phone',async({page})=>{
 test('Edit PDF starts with changing existing content, and main buttons say what they do',async({page})=>{
   await page.setViewportSize({width:1360,height:900});await upload(page,'edit-pdf',[{name:'letter.pdf',bytes:await plain()}]);
   const existing=page.locator('[data-source-toggle]'),text=page.locator('[data-editor-add=text]');await expect(existing).toBeInViewport({ratio:1});
-  expect((await existing.boundingBox())!.y).toBeLessThan((await text.boundingBox())!.y);await expect(page.locator('[data-run]')).toContainText('Save edited PDF');
+  // The panel is drawn again once the text of the page is known.
+  await expect(existing).toHaveAttribute('aria-pressed','true');await expect.poll(async()=>{const first=await existing.boundingBox(),second=await text.boundingBox();return !!first&&!!second&&first.y<second.y;}).toBe(true);await expect(page.locator('[data-run]')).toContainText('Save edited PDF');
   await upload(page,'rotate',[{name:'letter.pdf',bytes:await plain()}]);await expect(page.locator('[data-run]')).toContainText('Rotate pages');
 });
 test('interface text is at least 12 pixels on desktop and phone',async({page})=>{
