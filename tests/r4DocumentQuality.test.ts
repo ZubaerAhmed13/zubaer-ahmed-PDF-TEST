@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument, degrees } from 'pdf-lib';
-import fontkit from '@pdf-lib/fontkit';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { alignPages, wordChanges } from '../src/pdf/pageAlignment';
 import { rotationGeometry, perspectiveMap, applyCleanup, scanOptions } from '../src/pdf/scanProcessing';
 import { addOcrWords } from '../src/pdf/localOcr';
+import { languageList, likelyLanguage } from '../src/pdf/ocrLanguages';
 import { markdownText } from '../src/pdf/textExtraction';
 
 const sig = (text: string) => ({ text });
@@ -63,15 +63,15 @@ describe('R4 document quality', () => {
     expect(output).toContain('\\# title  \n\\<script\\>'); expect(output).toContain('## Page 2\n\nGrüße'); expect(output).not.toContain('<script>');
   });
   it('independently reopens invisible Unicode overlays on rotated and cropped pages', async () => {
-    const doc = await PDFDocument.create(); doc.registerFontkit(fontkit); const font = await doc.embedFont(await readFile('public/fonts/DocFlowSans.woff'), { subset: true });
+    const doc = await PDFDocument.create();
     for (const rotation of [0, 90, 180, 270]) { const p = doc.addPage([500, 700]); p.setCropBox(35, 55, 390, 540); p.setRotation(degrees(rotation)); }
     const view = await getDocument({ data: await doc.save() }).promise;
     try {
       for (let i = 0; i < 4; i++) {
         const vp = (await view.getPage(i + 1)).getViewport({ scale: 1 }), transform = rotationGeometry(vp.width, vp.height, 4.5);
         // Known word in corrected recognition coordinates, mapped through both transforms.
-        const omitted = addOcrWords(doc.getPage(i), font, [{ text: 'Grüße Café', confidence: 99, x: 90, y: 100, w: 160, h: 28 }], (x, y) => { const original = transform.toSource(x, y), [px, py] = vp.convertToPdfPoint(original.x, original.y); return { x: px!, y: py! }; });
-        expect(omitted).toBe(0);
+        const written = addOcrWords(doc.getPage(i), [{ text: 'Grüße Café', confidence: 99, x: 90, y: 100, w: 160, h: 28 }], (x, y) => { const original = transform.toSource(x, y), [px, py] = vp.convertToPdfPoint(original.x, original.y); return { x: px!, y: py! }; });
+        expect(written).toBe(1);
       }
     } finally { await view.destroy(); }
     await mkdir('artifacts/r4', { recursive: true }); await writeFile('artifacts/r4/unicode-geometry.pdf', await doc.save());
@@ -85,5 +85,15 @@ for page in p:
  result.append({'text':text.strip(),'invisible':all(t['type']==3 for t in traces),'ink':min(pix.samples),'bounds':all(page.rect.contains(fitz.Rect(t['bbox'])*page.rotation_matrix) for t in traces)})
 print(json.dumps(result))`], { encoding: 'utf8' }));
     expect(measured).toHaveLength(4); for (const page of measured) expect(page).toMatchObject({ text: 'Grüße Café', invisible: true, ink: 255, bounds: true });
+  });
+  it('writes hidden text that can be read again in Latin, Arabic, Hebrew, Bengali, Hindi and Chinese', async () => {
+    const words = ['Größe', 'العربية', 'עברית', 'বাংলা', 'हिन्दी', '中文文本', 'ไทย', '2026'], doc = await PDFDocument.create(), page = doc.addPage([500, 700]);
+    expect(addOcrWords(page, words.map((text, i) => ({ text, confidence: 99, x: 60, y: 40 + i * 60, w: 150, h: 24 })), (x, y) => ({ x, y: 700 - y }))).toBe(words.length);
+    const view = await getDocument({ data: await doc.save() }).promise;
+    try { const items = (await (await view.getPage(1)).getTextContent()).items.flatMap(item => 'str' in item && item.str.trim() ? [item] : []); expect(items.map(item => item.str)).toEqual(words); for (const item of items) { expect(Math.round(Number(item.transform[4]))).toBe(60); expect(item.width).toBeGreaterThan(120); expect(item.width).toBeLessThan(151); } } finally { await view.destroy(); }
+  });
+  it('accepts one or two known languages and picks a sensible first choice', () => {
+    expect(languageList('ben+eng')).toEqual(['ben', 'eng']); expect(languageList('eng+eng')).toEqual(['eng']); for (const bad of ['', 'xxx', 'eng+../secret']) expect(() => languageList(bad)).toThrow('supported language');
+    expect(['de-DE', 'bn', 'zh-TW', 'zh-CN', 'pt-BR', 'xx'].map(likelyLanguage)).toEqual(['deu', 'ben', 'chi_tra', 'chi_sim', 'por', 'eng']);
   });
 });

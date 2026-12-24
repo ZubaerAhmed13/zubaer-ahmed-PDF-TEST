@@ -51,7 +51,7 @@ const descriptions:Record<string,string>={
   forms:'Fill existing form fields, or add new text fields, checkboxes and dropdowns to a PDF. XFA forms are not supported.',
   'redact-secure':'Remove private text, pictures and drawings from a PDF for good. The rest stays sharp and selectable.',
   preview:'Read PDF pages, select text, navigate with thumbnails or a page number, and download your unchanged original.',
-  ocr:'Recognise English or German scans on this device, preserve the visible scan, and review a searchable PDF and extracted text.'
+  ocr:'Make scans and photos of text searchable, in 38 languages. The page keeps its look, and you also get the text as a file.'
 };
 export const groups = [
   {id:'all',label:'All tools'}, ...toolCategories.map(c=>({id:c.id,label:c.label}))

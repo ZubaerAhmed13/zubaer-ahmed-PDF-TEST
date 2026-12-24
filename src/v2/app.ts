@@ -38,6 +38,7 @@ import {V2FormBuilder} from './formBuilder';
 import {findTools,noToolMessage} from './findTools';
 import {scanOptions} from '../pdf/scanProcessing';
 import {V2ServerProcessing,serverProcessingAvailable} from './serverProcessing';
+import {likelyLanguage,ocrLanguages} from '../pdf/ocrLanguages';
 import {prepareServerInput,serverSettings} from './serverTools';
 import {configureWorkProtection} from '../app/workProtection';
 import {openOfflineDialog} from './offlineDialog';
@@ -99,7 +100,7 @@ const field=(name:string,title:string,value:string,kind:'text'|'number'|'textare
 const select=(name:string,title:string,values:[string,string][])=>`<label class="df2-control"><span>${title}</span><select name="${name}">${values.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label>`;
 function toolOptions(id:string):string{
   switch(id){
-    case 'ocr':return (serverProcessingAvailable()?select('processingMode','Processing location',[['device','On this device'],['server','Temporary server processing']]):'')+select('language','Recognition language',[['eng','English'],['deu','German (Deutsch)'],['eng+deu','English + German']])+`<fieldset data-ocr-local data-processing-local class="df2-ocr-local"><legend>On-device recognition</legend>`+field('pages','Pages (blank means all)','')+`<label class="df2-control">Maximum pages per run (1–30)<input name="maxPages" type="number" min="1" max="30" step="1" value="10" required></label><label class="df2-check"><input name="skipExistingText" type="checkbox" checked> Skip pages with existing selectable text</label><details><summary>Recognition preview and corrections</summary>${select('rotation','Recognition rotation',[['0','No rotation'],['90','90° clockwise'],['180','180°'],['270','270° clockwise']])}${field('deskew','Deskew angle (−15° to 15°)','0','number')}${select('cleanup','Recognition cleanup',[['original','Original appearance'],['grayscale','Grayscale'],['contrast','Higher contrast'],['binary','Black and white']])}${field('previewPage','Preview page','1','number')}<button type="button" class="df2-btn df2-btn-outline" data-ocr-preview>Review recognition preview</button><p data-ocr-preview-status role="status" aria-live="polite"></p><div data-ocr-preview-pair></div></details><p class="df2-organize-warning">OCR runs on this device using English/German models served by DocFlow. No document upload. Maximum 40 MB input and 30 selected pages per run. Unprocessed pages stay unchanged; retry them from your original. Corrections affect recognition only; the source scan stays visible. OCR can make mistakes and does not certify accessibility. Adding a text layer invalidates existing digital signatures. Review important names and numbers.</p></fieldset><div data-ocr-server data-processing-server hidden></div>`;
+    case 'ocr':return (serverProcessingAvailable()?select('processingMode','Processing location',[['device','On this device'],['server','Temporary server processing']]):'')+select('language','Language of the text',languageChoices())+select('language2','Second language (optional)',[['','None'],...languageChoices()])+`<fieldset data-ocr-local data-processing-local class="df2-ocr-local"><legend>On-device recognition</legend>`+field('pages','Pages (blank means all)','')+`<label class="df2-check"><input name="skipExistingText" type="checkbox" checked> Skip pages with existing selectable text</label><details><summary>Recognition preview and corrections</summary>${select('rotation','Recognition rotation',[['0','No rotation'],['90','90° clockwise'],['180','180°'],['270','270° clockwise']])}${field('deskew','Deskew angle (−15° to 15°)','0','number')}${select('cleanup','Recognition cleanup',[['original','Original appearance'],['grayscale','Grayscale'],['contrast','Higher contrast'],['binary','Black and white']])}${field('previewPage','Preview page','1','number')}<button type="button" class="df2-btn df2-btn-outline" data-ocr-preview>Review recognition preview</button><p data-ocr-preview-status role="status" aria-live="polite"></p><div data-ocr-preview-pair></div></details><p class="df2-organize-warning">OCR runs on this device using English/German models served by DocFlow. No document upload. Maximum 40 MB input and 30 selected pages per run. Unprocessed pages stay unchanged; retry them from your original. Corrections affect recognition only; the source scan stays visible. OCR can make mistakes and does not certify accessibility. Adding a text layer invalidates existing digital signatures. Review important names and numbers.</p></fieldset><div data-ocr-server data-processing-server hidden></div>`;
     case 'office-pdf':return '<div data-office-several>'+select('output','Several files',[['one','One PDF in this order'],['each','A separate PDF for each file']])+'</div><div data-office-sheets>'+select('fit','Excel sheets',[['file','Pages as set in the file'],['width','All columns on one page'],['page','Every sheet on one page']])+'</div><div data-office-word>'+select('changes','Tracked changes in Word',[['show','Show the changes'],['final','Show the final text']])+'</div>'
       +'<label class="df2-check"><input type="checkbox" name="comments"> Keep comments as PDF notes</label><label class="df2-check" data-office-slides><input type="checkbox" name="notes"> Add pages with speaker notes</label><label class="df2-check"><input type="checkbox" name="archive"> Archive format (PDF/A)</label><details><summary>Fonts</summary><div data-office-fonts></div></details>';
     case 'office-to-pdf':return '<div data-processing-server></div>';
@@ -163,8 +164,10 @@ function validateToolFiles(tool:V2Tool,files:readonly File[]):void{
   if(tool.id==='office-to-pdf')files.forEach(file=>prepareServerInput(file,serverSettings('office-to-pdf',{})));
   if(['workflow','batch'].includes(tool.id))validatePipelineFiles(files);
   if(tool.id==='redact-secure'&&files.some(file=>file.size>REDACTION_MAX_BYTES))throw Error('Permanent redaction supports a maximum input file size of 150 MB.');
-  if(tool.id==='ocr'&&files.some(file=>file.size>40*1024*1024))throw Error('On-device OCR supports a maximum input file size of 40 MB.');
+  if(tool.id==='ocr'&&files.some(file=>file.size>150*1024*1024))throw Error('Text recognition supports files up to 150 MB.');
 }
+/** The language of the browser comes first. */
+const languageChoices=():[string,string][]=>{const likely=likelyLanguage(navigator.language);return (Object.entries(ocrLanguages) as [string,string][]).sort(([a],[b])=>Number(b===likely)-Number(a===likely));};
 /** What the person should still look at after a redaction. */
 function redactionNotes(info:NonNullable<OperationResult['info']>):string{
   const notes:string[]=[],left=JSON.parse(String(info.leftover??'[]')) as {text:string;pages:number[]}[],pages=(list:number[])=>`page${list.length===1?'':'s'} ${list.slice(0,6).join(', ')}${list.length>6?' and more':''}`;
@@ -1399,7 +1402,7 @@ class DocFlowV2 {
         const abort=new AbortController();this.cancel=()=>abort.abort();
         const {ocrPdf}=await import('../pdf/localOcr');
         if(generation!==this.processingGeneration){abort.abort();return;}
-        const report=await ocrPdf(input[0]!.buffer,{language:options.language==='deu'?'deu':options.language==='eng+deu'?'eng+deu':'eng',pages:String(options.pages??''),maxPages:Number(options.maxPages??10),skipExistingText:options.skipExistingText!==false,preprocessing:scanOptions(options)},(done,total,note)=>progressMessage(note+' · '+done+' of '+total+' selected pages'),abort.signal);
+        const report=await ocrPdf(input[0]!.buffer,{language:[...new Set([String(options.language||'eng'),String(options.language2??'')])].filter(Boolean).join('+'),pages:String(options.pages??''),skipExistingText:options.skipExistingText!==false,preprocessing:scanOptions(options)},(done,total,note)=>progressMessage(note+' · '+done+' of '+total+' selected pages'),abort.signal);
         result=report.output;
         if(generation===this.processingGeneration)this.review={kind:'pdf',title:'Review searchable OCR PDF',buffer:result.outputs[0]!.buffer};
       }else if(tool.id==='redact-secure'){
@@ -1755,7 +1758,7 @@ class DocFlowV2 {
       go:(page,rect)=>{if(this.phonePages)this.phonePages.go(page,true,rect?viewer.share(page,rect):0);else void(page===this.currentPage?Promise.resolve():this.showPage(page)).then(()=>{if(rect)stage.querySelector('[data-find-hit=current]')?.scrollIntoView({block:'center'});});},
       mark:marks=>{this.pendingMarks=marks;this.currentPage=marks[0]!.page;void this.openFiles('annotate',[file]);},
       note:toast,
-      recognise:()=>openSheet('This document has no readable text',[{items:[{icon:'scan',label:'Recognise the text',detail:'OCR makes a scan searchable, in English or German',run:()=>void this.openFiles('ocr',[file])}]}])
+      recognise:()=>openSheet('This document has no readable text',[{items:[{icon:'scan',label:'Recognise the text',detail:'OCR makes a scan searchable, in 38 languages',run:()=>void this.openFiles('ocr',[file])}]}])
     });
     this.viewer=viewer;if(pane.querySelector('.df2-canvas-toolbar'))pane.querySelector('.df2-canvas-toolbar')!.after(viewer.bar);
     this.setNight(this.night);
