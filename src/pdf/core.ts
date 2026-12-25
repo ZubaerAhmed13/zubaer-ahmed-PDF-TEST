@@ -11,14 +11,23 @@ import {
   PDFRadioGroup,
   PDFTextField,
   StandardFonts,
+  concatTransformationMatrix,
   degrees,
-  rgb
+  popGraphicsState,
+  pushGraphicsState,
+  rgb,
+  setFillingGrayscaleColor,
+  setGraphicsState
 } from 'pdf-lib';
 import { PdfOperationError } from './errors';
 import { displaySize, toPdf } from './editModel';
 import { visibleFrame } from './directEdit';
+import { fitTurned, placeCentred } from './placement';
+import { TextWriter, standardCanWrite, type TextLine } from './allText';
 import { MAX_FILE_BYTES, MAX_PAGES, MAX_TOTAL_BYTES } from './resourceBudget';
 import { parsePageOrder, parsePageSelection, parseRequiredPageSelection, parseSplitRanges } from './pageRanges';
+import { writeFieldTexts } from './formText';
+import { attachmentCount, combine, rearrange, takePages, type Pick } from './pageAssembly';
 import {pdfChoiceOptions,setPdfChoiceValues,updatePdfChoiceAppearance} from './formChoices';
 import type { InputFile, OperationProgress, OperationResult, OutputFile } from './types';
 
@@ -55,7 +64,7 @@ async function loadPdf(file: InputFile): Promise<PDFDocument> {
     return doc;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (/encrypt|password/i.test(message)) throw new PdfOperationError('PASSWORD_REQUIRED', `${file.name} is encrypted or requires a password.`, message);
+    if (/encrypt|password/i.test(message)) throw new PdfOperationError('PASSWORD_REQUIRED', `${file.name} is locked. Unlock it first with the tool Unlock PDF.`, message);
     throw new PdfOperationError('INVALID_PDF', `${file.name} could not be parsed.`, message);
   }
 }
@@ -75,14 +84,8 @@ async function savePdf(doc: PDFDocument): Promise<Uint8Array> {
 
 export async function mergePdf(files: InputFile[], _options: Record<string, unknown>, emit: Progress): Promise<OperationResult> {
   if (files.length < 2) throw new PdfOperationError('INPUT_REQUIRED', 'Choose at least two PDFs to merge.');
-  const output = await PDFDocument.create();
   progress(emit, 'preparing', 0, files.length, 'Preparing documents');
-  for (let index = 0; index < files.length; index += 1) {
-    const source = await loadPdf(files[index]!);
-    const pages = await output.copyPages(source, source.getPageIndices());
-    pages.forEach((page) => output.addPage(page));
-    progress(emit, 'processing', index + 1, files.length, `Merged ${index + 1} of ${files.length} documents`);
-  }
+  const output = await combine(files.length, async index => ({ doc: await loadPdf(files[index]!), title: files[index]!.name.replace(/\.[a-z0-9]{2,5}$/i, '') }), done => progress(emit, 'processing', done, files.length, `Merged ${done} of ${files.length} documents`));
   progress(emit, 'writing', files.length, files.length, 'Writing merged PDF');
   return { outputs: [pdfOutput('merged.pdf', await savePdf(output))] };
 }
@@ -106,9 +109,7 @@ export async function splitPdf(files: InputFile[], options: Record<string, unkno
   const outputs: OperationResult['outputs'] = [];
   let totalOutput = 0;
   for (let index = 0; index < groups.length; index += 1) {
-    const doc = await PDFDocument.create();
-    const pages = await doc.copyPages(source, groups[index]!);
-    pages.forEach((page) => doc.addPage(page));
+    const doc = await takePages(source, groups[index]!);
     const name = `split-${String(index + 1).padStart(2, '0')}.pdf`;
     const bytes = await savePdf(doc);
     if (separate) {
@@ -133,13 +134,9 @@ export async function removePages(files: InputFile[], options: Record<string, un
   const removed = new Set(parseRequiredPageSelection(asString(options.pages), source.getPageCount(), 'Enter at least one page to remove.'));
   const keep = source.getPageIndices().filter((page) => !removed.has(page));
   if (!keep.length) throw new PdfOperationError('EMPTY_DOCUMENT', 'At least one page must remain in the PDF.');
-  const output = await PDFDocument.create();
-  const pages = await output.copyPages(source, keep);
-  pages.forEach((page, index) => {
-    output.addPage(page);
-    progress(emit, 'processing', index + 1, pages.length, `Kept page ${index + 1} of ${pages.length}`);
-  });
-  progress(emit, 'writing', pages.length, pages.length, 'Writing PDF with selected pages removed');
+  progress(emit, 'processing', 0, 1, 'Removing pages');
+  const output = rearrange([source], keep.map(page => ({ source: 0, page })));
+  progress(emit, 'writing', keep.length, keep.length, 'Writing PDF with selected pages removed');
   return { outputs: [pdfOutput('pages-removed.pdf', await savePdf(output))] };
 }
 
@@ -148,65 +145,43 @@ export async function extractPages(files: InputFile[], options: Record<string, u
   if (!file) throw new PdfOperationError('INPUT_REQUIRED', 'Choose a PDF to extract pages from.');
   const source = await loadPdf(file);
   const selected = parseRequiredPageSelection(asString(options.pages), source.getPageCount(), 'Enter at least one page to extract.');
-  const output = await PDFDocument.create();
-  const pages = await output.copyPages(source, selected);
-  pages.forEach((page, index) => {
-    output.addPage(page);
-    progress(emit, 'processing', index + 1, pages.length, `Extracted page ${index + 1} of ${pages.length}`);
-  });
-  progress(emit, 'writing', pages.length, pages.length, 'Writing extracted-pages PDF');
-  return { outputs: [pdfOutput('extracted-pages.pdf', await savePdf(output))] };
+  progress(emit, 'processing', 0, 1, 'Extracting pages');
+  const output = await takePages(source, selected);
+  progress(emit, 'writing', selected.length, selected.length, 'Writing extracted-pages PDF');
+  return { outputs: [pdfOutput('extracted-pages.pdf', await savePdf(output))], info: leftBehind(source) };
 }
+/** Files that are attached to the whole document do not belong to single pages. */
+function leftBehind(source: PDFDocument): Record<string, number> { const attachments = attachmentCount(source); return attachments ? { attachmentsLeftOut: attachments } : {}; }
 
 export async function organizePdf(files: InputFile[], options: Record<string, unknown>, emit: Progress): Promise<OperationResult> {
   const file = files[0];
   if (!file) throw new PdfOperationError('INPUT_REQUIRED', 'Choose a PDF to organize.');
-  const source = await loadPdf(file);
-  const output = await PDFDocument.create();
+  const documents = [await loadPdf(file)];
   const turns = asString(options.rotations).split(',').map(Number);
   const sources = asString(options.sources).split(',').map(Number), mixed = sources.some(value => value > 0) || /(^|,)\s*0\s*(,|$)/.test(asString(options.order));
-  const pages: PDFPage[] = [];
-  if (!mixed) pages.push(...await output.copyPages(source, parsePageOrder(asString(options.order), source.getPageCount())));
-  else {
-    // Pages from several PDFs and blank pages (number 0) are put together in the chosen order.
-    const documents = [source];
-    for (const extra of files.slice(1)) documents.push(await loadPdf(extra));
-    const order = asString(options.order).split(',').map(Number);
-    if (order.length > MAX_PAGES) throw new PdfOperationError('RESOURCE_LIMIT', 'Organized PDFs support at most 1,000 output pages. Remove pages or duplicate fewer pages.');
-    const wanted = documents.map((_, d) => order.flatMap((page, i) => (sources[i] ?? 0) === d && page > 0 ? [page - 1] : []));
-    const copies: PDFPage[][] = [];
-    for (const [d, document] of documents.entries()) {
-      if (wanted[d]!.some(page => !Number.isInteger(page) || page >= document.getPageCount())) throw new PdfOperationError('INVALID_PAGE_ORDER', 'Invalid page in order.');
-      copies.push(wanted[d]!.length ? await output.copyPages(document, wanted[d]!) : []);
-    }
-    const next = documents.map(() => 0), first = copies.flat()[0];
-    let size: [number, number] = first ? visibleSize(first) : [595.28, 841.89];
-    order.forEach((page, i) => {
-      if (page === 0) { pages.push(blankPage(output, size)); return; }
-      const d = sources[i] ?? 0, copy = copies[d]?.[next[d]!++];
-      if (!copy) throw new PdfOperationError('INVALID_PAGE_ORDER', 'Invalid page in order.');
-      size = visibleSize(copy); pages.push(copy);
-    });
-  }
-  pages.forEach((page, index) => {
-    const turn = turns[index];
-    if (turn && Number.isInteger(turn)) page.setRotation(degrees((((page.getRotation().angle + turn * 90) % 360) + 360) % 360));
-    output.addPage(page);
-    progress(emit, 'processing', index + 1, pages.length, `Applied page ${index + 1} of ${pages.length}`);
+  // Pages from several PDFs and blank pages (number 0) are put together in the chosen order.
+  if (mixed) for (const extra of files.slice(1)) documents.push(await loadPdf(extra));
+  const order = mixed ? asString(options.order).split(',').map(value => Number(value) - 1) : parsePageOrder(asString(options.order), documents[0]!.getPageCount());
+  if (order.length > MAX_PAGES) throw new PdfOperationError('RESOURCE_LIMIT', 'Organized PDFs support at most 1,000 output pages. Remove pages or duplicate fewer pages.');
+  const pages = documents.map(document => document.getPages()), find = (index: number): PDFPage | undefined => pages[mixed ? sources[index] ?? 0 : 0]?.[order[index]!];
+  let size: [number, number] = [595.28, 841.89]; const first = order.findIndex(page => page !== -1); if (first >= 0) { const page = find(first); if (page) size = visibleSize(page); }
+  const picks = order.map((page, index): Pick => {
+    const turn = turns[index], turned = turn && Number.isInteger(turn) ? { turn: turn * 90 } : {}; if (mixed && page === -1) return { blank: turn && turn % 2 ? [size[1], size[0]] : size };
+    const found = find(index); if (!Number.isInteger(page) || !found) throw new PdfOperationError('INVALID_PAGE_ORDER', 'Invalid page in order.');
+    size = visibleSize(found); return { source: mixed ? sources[index] ?? 0 : 0, page, ...turned };
   });
-  return { outputs: [pdfOutput(options.extract === true ? 'extracted-pages.pdf' : 'organized.pdf', await savePdf(output))] };
+  progress(emit, 'processing', 0, 1, 'Arranging pages');
+  // An extract is a new document, not the old one without some pages.
+  const extract = options.extract === true, left = extract ? leftBehind(documents[0]!) : {};
+  const output = extract ? rearrange([await PDFDocument.create(), ...documents], picks.map(pick => 'source' in pick ? { ...pick, source: pick.source + 1 } : pick)) : rearrange(documents, picks);
+  progress(emit, 'writing', picks.length, picks.length, 'Writing organized PDF');
+  return { outputs: [pdfOutput(extract ? 'extracted-pages.pdf' : 'organized.pdf', await savePdf(output))], ...(Object.keys(left).length ? { info: left } : {}) };
 }
 /** A blank page takes the size of the page before it, as it appears on screen. */
 function visibleSize(page: PDFPage): [number, number] {
   const box = page.getCropBox();
   return Math.abs(page.getRotation().angle) % 180 === 90 ? [box.height, box.width] : [box.width, box.height];
 }
-function blankPage(output: PDFDocument, size: [number, number]): PDFPage {
-  const page = PDFPage.create(output);
-  page.setSize(...size);
-  return page;
-}
-
 export async function rotatePdf(files: InputFile[], options: Record<string, unknown>, emit: Progress): Promise<OperationResult> {
   const file = files[0];
   if (!file) throw new PdfOperationError('INPUT_REQUIRED', 'Choose a PDF to rotate.');
@@ -237,16 +212,19 @@ export async function addPageNumbers(files: InputFile[], options: Record<string,
   const position = asString(options.position, 'bottom-center');
   const digits = Math.max(1, Math.min(12, Math.floor(asNumber(options.digits, 6))));
   const prefix = asString(options.prefix).slice(0, 60), suffix = asString(options.suffix).slice(0, 60);
+  // "Page 5 of 6" when two pages are numbered from 5.
+  const last = Math.max(start + selection.size - 1, selection.size);
+  const writer = format === 'bates' && !standardCanWrite(font, prefix + suffix) ? await TextWriter.create(doc, [prefix + suffix + '0123456789']) : null;
   let number = start;
   pages.forEach((page, index) => {
     if (selection.has(index)) {
-      const text = format === 'number' ? `${number}` : format === 'page' ? `Page ${number}` : format === 'fraction' ? `${number} / ${selection.size}` : format === 'bates' ? `${prefix}${String(number).padStart(digits, '0')}${suffix}` : `Page ${number} of ${selection.size}`;
-      let width: number;
-      try { width = font.widthOfTextAtSize(text, size); } catch { throw new PdfOperationError('UNSUPPORTED_TEXT', 'The text before or after the number contains characters this font does not support. Use Latin letters and numbers.'); }
+      const text = format === 'number' ? `${number}` : format === 'page' ? `Page ${number}` : format === 'fraction' ? `${number} / ${last}` : format === 'bates' ? `${prefix}${String(number).padStart(digits, '0')}${suffix}` : `Page ${number} of ${last}`;
+      const line = writer?.line(text), width = line ? line.width * size : font.widthOfTextAtSize(text, size);
       // Numbers stand upright in the page as it is seen, also when it is turned or cropped.
       const frame = visibleFrame(page), view = displaySize(frame), x = position.endsWith('left') ? margin : position.endsWith('right') ? view.width - margin - width : Math.max(margin, (view.width - width) / 2);
       const [px, py] = toPdf(frame, Math.max(0, x), position.startsWith('top') ? margin + size * .75 : view.height - margin);
-      page.drawText(text, { x: px, y: py, size, font, color: rgb(0.12, 0.12, 0.12), rotate: degrees(frame.rotation) });
+      if (writer && line) drawLine(page, writer, line, { x: px, y: py, rotation: frame.rotation }, size, .12);
+      else page.drawText(text, { x: px, y: py, size, font, color: rgb(0.12, 0.12, 0.12), rotate: degrees(frame.rotation) });
       number += 1;
     }
     progress(emit, 'processing', index + 1, pages.length, `Numbered page ${index + 1} of ${pages.length}`);
@@ -254,10 +232,17 @@ export async function addPageNumbers(files: InputFile[], options: Record<string,
   return { outputs: [pdfOutput(format === 'bates' ? 'bates-numbered.pdf' : 'numbered.pdf', await savePdf(doc))] };
 }
 
+/** Writes a line of any alphabet at a point of the page. */
+function drawLine(page: PDFPage, writer: TextWriter, line: TextLine, place: { x: number; y: number; rotation: number }, size: number, grey: number, opacity = 1): void {
+  const turn = place.rotation * Math.PI / 180, state = opacity < 1 ? page.node.newExtGState('DFState', page.doc.context.obj({ Type: 'ExtGState', ca: opacity, CA: opacity })) : null;
+  page.pushOperators(pushGraphicsState(), ...(state ? [setGraphicsState(state)] : []), concatTransformationMatrix(Math.cos(turn), Math.sin(turn), -Math.sin(turn), Math.cos(turn), place.x, place.y), setFillingGrayscaleColor(grey), ...writer.operators(line, 0, 0, size), popGraphicsState());
+  const { Resources } = page.node.normalizedEntries(); writer.addFonts(Resources);
+}
+
 export async function addWatermark(files: InputFile[], options: Record<string, unknown>, emit: Progress): Promise<OperationResult> {
   const file = files[0];
   if (!file) throw new PdfOperationError('INPUT_REQUIRED', 'Choose a PDF.');
-  const text = asString(options.text, 'CONFIDENTIAL').trim();
+  const text = asString(options.text, 'CONFIDENTIAL').replace(/\s+/g, ' ').trim();
   if (!text) throw new PdfOperationError('INVALID_WATERMARK', 'Watermark text cannot be empty.');
   const doc = await loadPdf(file);
   const font = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -266,10 +251,14 @@ export async function addWatermark(files: InputFile[], options: Record<string, u
   const opacity = Math.max(0.05, Math.min(1, asNumber(options.opacity, 0.18)));
   const rotation = asNumber(options.rotation, -35);
   const fontSize = Math.max(12, Math.min(120, asNumber(options.fontSize, 42)));
+  const writer = standardCanWrite(font, text) ? null : await TextWriter.create(doc, [text], true), line = writer?.line(text);
   pages.forEach((page, index) => {
     if (!selected.has(index)) return;
-    const textWidth = font.widthOfTextAtSize(text, fontSize);
-    page.drawText(text, { x: (page.getWidth() - textWidth) / 2, y: page.getHeight() / 2, size: fontSize, font, rotate: degrees(rotation), opacity, color: rgb(0.25, 0.25, 0.25) });
+    // The middle of the letters is the middle of the page as it is seen, and long text shrinks until all of it is visible.
+    const frame = visibleFrame(page), view = displaySize(frame), natural = { width: line ? line.width * fontSize : font.widthOfTextAtSize(text, fontSize), height: fontSize * .72 }, scale = fitTurned(frame, natural, rotation);
+    const size = fontSize * scale, place = placeCentred(frame, { x: view.width / 2, y: view.height / 2 }, { width: natural.width * scale, height: natural.height * scale }, rotation);
+    if (writer && line) drawLine(page, writer, line, place, size, .25, opacity);
+    else page.drawText(text, { x: place.x, y: place.y, size, font, rotate: degrees(place.rotation), opacity, color: rgb(0.25, 0.25, 0.25) });
     progress(emit, 'processing', index + 1, pages.length, `Watermarked page ${index + 1} of ${pages.length}`);
   });
   return { outputs: [pdfOutput('watermarked.pdf', await savePdf(doc))] };
@@ -377,7 +366,10 @@ export async function fillForms(files: InputFile[], options: Record<string, unkn
     const empty = actual === undefined || actual === '' || actual === false || (Array.isArray(actual) && actual.length === 0);
     if (field.isRequired() && empty) throw new PdfOperationError('REQUIRED_FIELD', `Complete the required field: ${field.getName()}`);
     if (value === undefined) return;
-    if (field instanceof PDFTextField) field.setText(String(value));
+    if (field instanceof PDFTextField) {
+      const text = String(value), most = field.getMaxLength(); if (most !== undefined && text.length > most) throw new PdfOperationError('INVALID_FORM_VALUES', `The text for “${field.getName()}” is too long. It can have up to ${most} characters.`);
+      field.setText(text);
+    }
     else if (field instanceof PDFCheckBox) {
       if (asBoolean(value)) field.check();
       else field.uncheck();
@@ -390,6 +382,8 @@ export async function fillForms(files: InputFile[], options: Record<string, unkn
     }
     progress(emit, 'processing', index + 1, fields.length, `Updated field ${index + 1} of ${fields.length}`);
   });
+  // Letters that the standard font does not have are written with fonts of their own.
+  await writeFieldTexts(doc, fields, form.getDefaultFont());
   // Untouched appearances are retained. Missing or modified choice appearances
   // must also show labels, including read-only fields and flattening.
   for(const field of fields)if((field instanceof PDFDropdown||field instanceof PDFOptionList)&&field.needsAppearancesUpdate())updatePdfChoiceAppearance(field,form.getDefaultFont());

@@ -27,6 +27,7 @@ export interface OperationResult {
 
 export type WorkerOperation =
   | 'workflow-preflight'
+  | 'salvage'
   | 'document-inspect'
   | 'direct-edit'
   | 'direct-edit-inspect'

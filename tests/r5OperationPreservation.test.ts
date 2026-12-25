@@ -14,24 +14,26 @@ it('measures fonts/vectors/annotations/links and catalog structures for fourteen
   const bytes = await source.save();
   const file: InputFile = { name: 'structure-corpus.pdf', type: 'application/pdf', buffer: bytes.buffer as ArrayBuffer };
   const noop = () => {};
-  const cases: [string, Promise<OperationResult>, boolean][] = [
-    ['merge', mergePdf([file,file],{},noop),true],
-    ['split', splitPdf([file],{pages:'1',mode:'selected',individualPdfResults:true},noop),true],
-    ['remove-pages', removePages([file],{pages:'2'},noop),true],
-    ['extract-pages', extractPages([file],{pages:'1'},noop),true],
-    ['organize', organizePdf([file],{order:'1,2'},noop),true],
-    ['rotate', rotatePdf([file],{degrees:90},noop),false],
-    ['page-numbers', addPageNumbers([file],{},noop),false],
-    ['watermark', addWatermark([file],{text:'REVIEW'},noop),false],
-    ['crop', cropPdf([file],{left:1,right:1,top:1,bottom:1},noop),false],
-    ['annotate', annotatePdf([file],{kind:'rectangle'},noop),false],
-    ['sign-visual', signPdfVisually([file],{signatureText:'Synthetic signer'},noop),false],
-    ['metadata-edit', editMetadata([file],{title:'Changed title'},noop),false],
-    ['forms-fill', fillForms([file],{values:JSON.stringify({Name:'New value'})},noop),false],
-    ['optimize-structure', optimizePdf([file],{},noop),false]
+  /** What a new document does not get: whole-document labels and tags, and for parts also the attached files. */
+  const merged = ['PageLabels','StructTreeRoot'], part = [...merged,'Names'];
+  const cases: [string, Promise<OperationResult>, string[]][] = [
+    ['merge', mergePdf([file,file],{},noop),merged],
+    ['split', splitPdf([file],{pages:'1',mode:'selected',individualPdfResults:true},noop),part],
+    ['remove-pages', removePages([file],{pages:'2'},noop),[]],
+    ['extract-pages', extractPages([file],{pages:'1'},noop),part],
+    ['organize', organizePdf([file],{order:'1,2'},noop),[]],
+    ['rotate', rotatePdf([file],{degrees:90},noop),[]],
+    ['page-numbers', addPageNumbers([file],{},noop),[]],
+    ['watermark', addWatermark([file],{text:'REVIEW'},noop),[]],
+    ['crop', cropPdf([file],{left:1,right:1,top:1,bottom:1},noop),[]],
+    ['annotate', annotatePdf([file],{kind:'rectangle'},noop),[]],
+    ['sign-visual', signPdfVisually([file],{signatureText:'Synthetic signer'},noop),[]],
+    ['metadata-edit', editMetadata([file],{title:'Changed title'},noop),[]],
+    ['forms-fill', fillForms([file],{values:JSON.stringify({Name:'New value'})},noop),[]],
+    ['optimize-structure', optimizePdf([file],{},noop),[]]
   ];
   const observations: Record<string,unknown> = {};
-  for (const [operation,pending,copy] of cases) {
+  for (const [operation,pending,without] of cases) {
     const output = (await pending).outputs[0]!.buffer;
     const pdf = await PDFDocument.load(output);
     const reader = await getDocument({data:new Uint8Array(output.slice(0)), isEvalSupported:false}).promise;
@@ -43,10 +45,10 @@ it('measures fonts/vectors/annotations/links and catalog structures for fourteen
       const annotations = await page.getAnnotations();
       expect(annotations.some(a => a.subtype === 'Link' && a.url === 'https://example.org/'),operation).toBe(true);
       const catalog = Object.fromEntries(['Outlines','PageLabels','Names','AcroForm','StructTreeRoot'].map(key => [key,pdf.catalog.has(PDFName.of(key))]));
-      for (const [key,present] of Object.entries(catalog)) expect(present, operation+':'+key).toBe(!copy);
-      if (!copy) {
+      for (const [key,present] of Object.entries(catalog)) expect(present, operation+':'+key).toBe(!without.includes(key));
+      if (!without.length) {
         expect((await reader.getOutline())?.[0]?.title,operation).toBe('First section');
-        expect(await reader.getPageLabels(),operation).toEqual(['i','ii']);
+        expect(await reader.getPageLabels(),operation).toEqual(operation === 'remove-pages' ? ['i'] : ['i','ii']);
         expect(Object.keys(await reader.getAttachments() ?? {}),operation).toEqual(['example.txt']);
         expect(pdf.getForm().getFields().length,operation).toBe(1);
       }

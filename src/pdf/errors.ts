@@ -30,7 +30,7 @@ export function normalizePdfError(error: unknown): { code: string; message: stri
   if (error instanceof Error) {
     const lower = error.message.toLowerCase();
     if (lower.includes('encrypted') || lower.includes('password')) {
-      return { code: 'PASSWORD_REQUIRED', message: 'This PDF is encrypted or requires a password.', detail: error.message };
+      return { code: 'PASSWORD_REQUIRED', message: 'This PDF is locked. Unlock it first with the tool Unlock PDF.', detail: error.message };
     }
     return { code: 'PDF_OPERATION_FAILED', message: 'The PDF operation could not be completed.', detail: error.message };
   }

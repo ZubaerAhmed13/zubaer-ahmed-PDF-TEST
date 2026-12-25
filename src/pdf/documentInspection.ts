@@ -10,7 +10,7 @@ const text = (value: unknown): string => value instanceof PDFString || value ins
 export async function inspectDocument(buffer: ArrayBuffer): Promise<DocumentInspection> {
   validateInputBudget([buffer.byteLength]);
   const doc = await PDFDocument.load(buffer, { updateMetadata: false, throwOnInvalidObject: true }).then(doc=>{doc.getPages();return doc;}).catch(error => {
-    throw new PdfOperationError(/encrypt|password/i.test(String(error)) ? 'PASSWORD_REQUIRED' : 'INVALID_PDF', /encrypt|password/i.test(String(error)) ? 'This PDF is encrypted or requires a password.' : 'This PDF could not be parsed.');
+    throw new PdfOperationError(/encrypt|password/i.test(String(error)) ? 'PASSWORD_REQUIRED' : 'INVALID_PDF', /encrypt|password/i.test(String(error)) ? 'This PDF is locked. Unlock it first with the tool Unlock PDF.' : 'This PDF is damaged or not a real PDF. Try the tool Repair PDF.');
   });
   const pages = doc.getPages();
   if (!pages.length || pages.length > 1000) throw new PdfOperationError('RESOURCE_LIMIT','This operation supports 1–1000 pages; split larger documents first.');

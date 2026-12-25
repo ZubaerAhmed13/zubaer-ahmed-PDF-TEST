@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import fontkit from '@pdf-lib/fontkit';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFString, StandardFonts, beginMarkedContent, decodePDFRawStream, degrees, endMarkedContent, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFRef, PDFString, StandardFonts, beginMarkedContent, concatTransformationMatrix, decodePDFRawStream, degrees, drawObject, endMarkedContent, popGraphicsState, pushGraphicsState, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { createRedactor, judgePath, type Redactor } from '../src/pdf/redactPdfium';
 import { findWith, redactWith, type RedactionMark } from '../src/pdf/redaction';
@@ -105,6 +105,15 @@ describe('finding private information', () => {
     const source = new Uint8Array(await doc.save()), all = await findWith(engine, source, { query: 'jose  muller' }); expect(all.map(item => item.page)).toEqual([1, 1, 1, 2]);
     const { outputs } = await redactWith(engine, source, all, settings), left = await texts(new Uint8Array(outputs[0]!.buffer)); expect(left).toEqual(['Mr. and mullerstrasse, again', 'Turned']);
     expect(await findWith(engine, source, { query: 'muller' })).toHaveLength(4); expect(await findWith(engine, source, { query: 'muller', whole: true })).toHaveLength(3);
+  });
+  it('leaves everything else in place when text sits in shifted, turned and scaled groups', async () => {
+    const doc = await PDFDocument.create(), page = doc.addPage([600, 800]), font = await doc.embedFont(StandardFonts.Helvetica), { context } = doc;
+    const group = (content: string, matrix: number[], inner?: PDFRef): PDFRef => context.register(context.stream(content, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 600, 800], Matrix: matrix, Resources: { Font: { F1: font.ref }, ...(inner ? { XObject: { G: inner } } : {}) } }));
+    const deep = group('BT /F1 18 Tf 20 60 Td (SECRET word here) Tj 0 -30 Td (Keep this line) Tj ET', [1, 0, 0, 1, 15, 25]), turned = group('q .9 0 0 .9 5 5 cm /G Do Q BT /F1 12 Tf 10 150 Td (Middle text) Tj ET', [0, 1, -1, 0, 320, 30], deep), outer = group('/G Do q 1 0 0 1 0 330 cm /G Do Q', [1.1, 0, 0, 1.1, 40, 20], turned), key = page.node.newXObject('G', outer);
+    page.pushOperators(pushGraphicsState(), concatTransformationMatrix(.8, 0, 0, .8, 30, 40), drawObject(key), popGraphicsState()); page.drawText('Own text', { x: 400, y: 700, size: 14, font });
+    const places = async (bytes: Uint8Array): Promise<string[]> => { const file = await getDocument({ data: bytes.slice() }).promise; try { return (await (await file.getPage(1)).getTextContent()).items.flatMap(item => 'str' in item && item.str.trim() ? [`${item.str.trim()} ${item.transform.map((value: number) => Math.round(value)).join(' ')}`] : []).sort(); } finally { await file.destroy(); } };
+    await doc.flush(); const source = new Uint8Array(await doc.save()), { outputs, info } = await redactWith(engine, source, await findWith(engine, source, { query: 'SECRET' }), settings), after = new Uint8Array(outputs[0]!.buffer);
+    expect(info).toMatchObject({ letters: 12, picturePages: '' }); expect(await everything(after)).not.toContain('SECRET'); const kept = (list: string[]): string[] => list.filter(text => !/word here/.test(text)); expect(kept(await places(after))).toEqual(kept(await places(source))); expect((await places(after)).filter(text => /^word here/.test(text))).toHaveLength(2);
   });
   it('recognises emails, phone numbers, cards, IBANs, dates and web addresses, and leaves other numbers alone', () => {
     const text = 'Write to anna.b@mail.example.de or call +49 30 1234567, (030) 765 43 21 or 0171-2345678. Card 4111 1111 1111 1111, not 4111 1111 1111 1112. IBAN DE89 3704 0044 0532 0130 00 BIC. Born 24.12.1985, on 3 March 2024 and 2024-05-06. See https://example.org/a?b=1. Invoice 1234567, total 1,234.56 EUR, room 0815.';

@@ -1,10 +1,4 @@
 {
-  "src/vendor/qpdf/qpdf.wasm": "48a6044e2b5abb32295fa1682e26f20338181bb2423b2ab6e8456b7c4a8c9756",
-  "src/vendor/qpdf/qpdf.js": "30f0a3407e6f6058def17d6080f94a797a53c03afd6b93f2e9ebf29881dce037",
-  "src/vendor/qpdf/qpdf.d.ts": "d4110a11d0bcf3bbd2d6160c01e33c54add84b3cd1b39ae63f41ed04bd7a7b4e",
-  "src/vendor/qpdf/LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-  "public/fonts/DocFlowSans.woff": "201114f2202e74f0be95e693c4ca05c9e9c144a63f5657844a995bbd1a0aa288",
-  "public/fonts/DejaVu-LICENSE.txt": "63d3ba759d12804c5b31a9d5940d855c1820d1f5999e6b0872eb1c7ff045fbc9",
   "public/edit-fonts/humanist-bold.ttf": "5ee515982f9b69196fa0df41098acb6f5e30d03a9f8e7c661ea92aaec34ee45b",
   "public/edit-fonts/humanist-bolditalic.ttf": "2f4ab9721a3a77d7f8470e0e8f054f34c4a7410458d28dcc8f26672c3d2b9add",
   "public/edit-fonts/humanist-italic.ttf": "7d601de0c08ea59226179ab410c29a50867c92811210c90f4a057e624f1d77ed",
@@ -21,6 +15,10 @@
   "public/edit-fonts/serif-bolditalic.ttf": "6c6ba7b4b22a18cdac152994c146eb768466287ebbbfed41fa0ee07bea689d57",
   "public/edit-fonts/serif-italic.ttf": "37248d930060007c1d0e255a1322f9d7f53fa8215730bd8fd34446091c534adf",
   "public/edit-fonts/serif-regular.ttf": "c8b318a170e53d44ccb74fd46b3c1476314352b77f3cf8efb14ea1e8f4ee8068",
+  "public/fonts/DejaVu-LICENSE.txt": "63d3ba759d12804c5b31a9d5940d855c1820d1f5999e6b0872eb1c7ff045fbc9",
+  "public/fonts/DocFlowSans.woff": "201114f2202e74f0be95e693c4ca05c9e9c144a63f5657844a995bbd1a0aa288",
+  "public/licenses/libreoffice-MPL-2.0.txt": "bacdc0cbedbb3f40964f356829e3898d3e7870d849566786d74518a66981fb66",
+  "public/licenses/office-fonts.txt": "8ed11575f72055c9a9be12602b30678fec245dd2b2f959f71017b64f71cf78f1",
   "public/office-fonts/DocFlowFitAntiqua-Bold.ttf": "95294ce2e4e487568c3274000e8fbd695db5078b1c7d6eb77900cca674059987",
   "public/office-fonts/DocFlowFitAntiqua-BoldItalic.ttf": "0c2fe5f0eb89db39d95f13fed1b494d04c643d267453dd56bb581ba492a59e7e",
   "public/office-fonts/DocFlowFitAntiqua-Italic.ttf": "ffa74b00996a65147678ac97346c47541a9233be4e2d6ca61e3e66e721878c76",
@@ -102,6 +100,8 @@
   "public/office-fonts/NotoSansGujarati-Regular.ttf": "4468a3a24516831874fb4a867b760a22257944584e478d32a97e3c4d4bfc6400",
   "public/office-fonts/NotoSansGurmukhi-Bold.ttf": "ded9c1f56a7ed0b835cfef5dd642f26cfc0f41a16fbc08008d376ddcc91d606e",
   "public/office-fonts/NotoSansGurmukhi-Regular.ttf": "1db960ff6f506a98f5b3ece78f54618388c6187e7edf8ceee5ab63389c0db3ab",
+  "public/office-fonts/NotoSansHebrew-Bold.ttf": "8010b087f33f152e25aef020e68cb5568d6f8deebb6dde8f60d655196e59ebde",
+  "public/office-fonts/NotoSansHebrew-Regular.ttf": "e0ee753f09733337b9236221018d4bf71fd6d06c87dd76bbc83120514bc55911",
   "public/office-fonts/NotoSansKannada-Bold.ttf": "fcb9918669a24e33b1464b33eeac24e9a0f54a50393dfdaeb1e596cfcf2dac47",
   "public/office-fonts/NotoSansKannada-Regular.ttf": "892b841b0b87ca3c2702bdc78d3031c8220f53e8f5f496ec5e37ccf0ca03ddf7",
   "public/office-fonts/NotoSansKhmer-Bold.ttf": "cc74e7ac685da9a84e18b773ec8d80d06765aa1754bb14acc390c3620023c4dc",
@@ -121,6 +121,10 @@
   "public/office-fonts/NotoSansTelugu-Regular.ttf": "cb3165071121b1e80c55a041d0c1f79b3bbc68e4b0eab37b0d881958dfc3ed7a",
   "public/office-fonts/NotoSansThai-Bold.ttf": "97bbc8ea98328325285f2f552228c7aac1db39d8f38f0096a61ba7df1f1f780e",
   "public/office-fonts/NotoSansThai-Regular.ttf": "dfbd5ed0f1e68c3cbc51aa08f646d1ab0e68e7c4ceab70a69e465225ff701f93",
-  "public/licenses/office-fonts.txt": "c88b167cab75132c0d3b1c38bcb8ecc3905a9dd01d5adebc20343036b92b6e82",
-  "public/licenses/libreoffice-MPL-2.0.txt": "bacdc0cbedbb3f40964f356829e3898d3e7870d849566786d74518a66981fb66"
+  "public/office-fonts/Vazirmatn-Bold.ttf": "214a28e6c3a8283e30c60cd17d31470709e2f85da6fb547dc29c56e524ea1046",
+  "public/office-fonts/Vazirmatn-Regular.ttf": "443e920a022a89a93d4764a06e853342b9008fba880eb827d814160f1e459c05",
+  "src/vendor/qpdf/LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+  "src/vendor/qpdf/qpdf.d.ts": "d4110a11d0bcf3bbd2d6160c01e33c54add84b3cd1b39ae63f41ed04bd7a7b4e",
+  "src/vendor/qpdf/qpdf.js": "30f0a3407e6f6058def17d6080f94a797a53c03afd6b93f2e9ebf29881dce037",
+  "src/vendor/qpdf/qpdf.wasm": "48a6044e2b5abb32295fa1682e26f20338181bb2423b2ab6e8456b7c4a8c9756"
 }

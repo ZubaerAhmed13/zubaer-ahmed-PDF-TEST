@@ -1,7 +1,7 @@
 import { getDocument, PDFWorker } from 'pdfjs-dist';
 import { MAX_PAGES, SAFE_PDF_OPTIONS, validateInputBudget, WORKER_TIME_LIMIT_MS } from './resourceBudget';
 /** Owns the parser worker, including teardown when the parser cannot acknowledge cancellation. */
-export function openLocalPdf(buffer:ArrayBuffer,signal?:AbortSignal,extra:{CanvasFactory?:object}={}) {
+export function openLocalPdf(buffer:ArrayBuffer,signal?:AbortSignal,extra:{CanvasFactory?:object;password?:string}={}) {
   validateInputBudget([buffer.byteLength]);signal?.throwIfAborted();
   const worker=new PDFWorker();
   let task:ReturnType<typeof getDocument>;
