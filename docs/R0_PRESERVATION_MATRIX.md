@@ -18,3 +18,5 @@ Measured with tests/fixtures/pdfCorpus.ts and tests/preservationBaseline.test.ts
 | Workflow/batch | Reopened chains/queues, partial failures | Quality is bounded by every executed step |
 
 Missing catalog keys are findings, not required losses that future code must keep reproducing. artifacts/r0/preservation.json is regenerated in unit runs. R5 tackles deeper preservation.
+
+Update, 25 December 2026: the rows for merge, extract, remove, organise and split describe the first version. Since `src/pdf/pageAssembly.ts`, bookmarks, links, form fields, layers and attachments follow their pages, and nothing of a removed page stays in the file (`tests/pageAssembly.test.ts`).

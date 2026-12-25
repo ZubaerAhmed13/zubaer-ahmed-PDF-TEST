@@ -1,5 +1,8 @@
 import { PDFDocument, degrees } from 'pdf-lib';
 import { PdfOperationError } from './errors';
+import { visibleFrame } from './directEdit';
+import { displaySize } from './editModel';
+import { placeCentred } from './placement';
 import type { InputFile, OperationProgress, OperationResult, OutputFile } from './types';
 
 type Progress = (progress: OperationProgress) => void;
@@ -47,7 +50,7 @@ async function loadPdf(file: InputFile): Promise<PDFDocument> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (/encrypt|password/i.test(message)) {
-      throw new PdfOperationError('PASSWORD_REQUIRED', `${file.name} is encrypted or requires a password.`, message);
+      throw new PdfOperationError('PASSWORD_REQUIRED', `${file.name} is locked. Unlock it first with the tool Unlock PDF.`, message);
     }
     throw new PdfOperationError('INVALID_PDF', `${file.name} could not be parsed.`, message);
   }
@@ -115,20 +118,13 @@ export async function addImageWatermark(
   const pages = doc.getPages();
 
   pages.forEach((page, index) => {
-    const widthScale = (page.getWidth() * (widthPercent / 100)) / image.width;
-    const heightScale = (page.getHeight() * 0.9) / image.height;
-    const scale = Math.min(widthScale, heightScale);
-    const width = image.width * scale;
-    const height = image.height * scale;
-    const { x, y } = positionFor(position, page.getWidth(), page.getHeight(), width, height, margin);
-    page.drawImage(image, {
-      x,
-      y,
-      width,
-      height,
-      opacity,
-      rotate: degrees(rotation)
-    });
+    // Sizes and places belong to the page as it is seen, also when it is turned or cropped.
+    const frame = visibleFrame(page), view = displaySize(frame);
+    const scale = Math.min((view.width * (widthPercent / 100)) / image.width, (view.height * 0.9) / image.height);
+    const box = { width: image.width * scale, height: image.height * scale };
+    const { x, y } = positionFor(position, view.width, view.height, box.width, box.height, Math.min(margin, Math.max(0, (view.width - box.width) / 2), Math.max(0, (view.height - box.height) / 2)));
+    const place = placeCentred(frame, { x: x + box.width / 2, y: view.height - y - box.height / 2 }, box, rotation);
+    page.drawImage(image, { x: place.x, y: place.y, ...box, opacity, rotate: degrees(place.rotation) });
     emitProgress(emit, index + 1, pages.length, `Applied image watermark to page ${index + 1} of ${pages.length}`);
   });
 

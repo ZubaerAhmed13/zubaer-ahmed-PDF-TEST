@@ -1,6 +1,8 @@
-import {PDFDict,PDFDocument,PDFHexString,PDFName,PDFString,degrees,type PDFPage,type PDFRadioGroup} from 'pdf-lib';
+import {PDFDict,PDFDocument,PDFHexString,PDFName,PDFString,degrees,type PDFField,type PDFPage,type PDFRadioGroup} from 'pdf-lib';
 import {inspectDocument} from './documentInspection';
 import {PdfOperationError} from './errors';
+import {standardCanWrite} from './allText';
+import {writeFieldTexts} from './formText';
 import {displayedRectToPdf,validateNewFields,type PageBox} from './formFieldDefinitions';
 import type {InputFile,OperationProgress,OperationResult} from './types';
 
@@ -29,7 +31,7 @@ export async function createFormFields(files:InputFile[],options:Record<string,u
   if(acroForm instanceof PDFDict&&acroForm.has(PDFName.of('XFA')))throw new PdfOperationError('UNSUPPORTED_FORM','This PDF uses XFA forms, which are not currently editable in DocFlow.');
   const form=doc.getForm(),font=form.getDefaultFont();
   const existing=form.getFields().map(field=>field.getName());
-  const groups=new Map<string,PDFRadioGroup>(),report=(index:number):void=>emit({stage:'processing',completed:index+1,total:fields.length,percent:Math.round((index+1)*85/fields.length),message:'Added field '+(index+1)+' of '+fields.length});
+  const unusual:PDFField[]=[],groups=new Map<string,PDFRadioGroup>(),report=(index:number):void=>emit({stage:'processing',completed:index+1,total:fields.length,percent:Math.round((index+1)*85/fields.length),message:'Added field '+(index+1)+' of '+fields.length});
   fields.forEach((definition,index)=>{
     const {name}=definition;
     if(existing.some(other=>other===name||other.startsWith(name+'.')))throw new PdfOperationError('INVALID_FORM_VALUES','This PDF already has a field named "'+name+'". Choose another name.');
@@ -57,7 +59,7 @@ export async function createFormFields(files:InputFile[],options:Record<string,u
     }else if(definition.type==='checkbox'){
       field=form.createCheckBox(name);field.addToPage(page,placement);
     }else if(definition.type==='list'){
-      field=form.createOptionList(name);field.setOptions(definition.choices!);field.addToPage(page,placement);
+      field=form.createOptionList(name);const standard=standardCanWrite(font,definition.choices!.join(' '));if(standard)field.setOptions(definition.choices!);field.addToPage(page,placement);if(!standard)field.setOptions(definition.choices!);
     }else{
       field=form.createDropdown(name);field.setOptions(definition.choices!);field.addToPage(page,placement);
     }
@@ -72,9 +74,10 @@ export async function createFormFields(files:InputFile[],options:Record<string,u
       const script=(js:string)=>doc.context.obj({S:'JavaScript',JS:PDFString.of(js)});field.acroField.dict.set(PDFName.of('AA'),doc.context.obj({F:script('AFDate_FormatEx("dd.mm.yyyy");'),K:script('AFDate_KeystrokeEx("dd.mm.yyyy");')}));
     }
     if('check' in field)field.updateAppearances();
-    else{field.setFontSize(definition.type==='list'?Math.min(12,Math.max(6,Math.floor(height/(definition.choices!.length*1.25)))):Math.min(12,Math.floor(height*.65)));field.updateAppearances(font);}
+    else{field.setFontSize(definition.type==='list'?Math.min(12,Math.max(6,Math.floor(height/(definition.choices!.length*1.25)))):Math.min(12,Math.floor(height*.65)));if(definition.type!=='list'||standardCanWrite(font,definition.choices!.join(' ')))field.updateAppearances(font);else unusual.push(field);}
     report(index);
   });
+  await writeFieldTexts(doc,unusual,font);
   // Appearances of new fields are already written; existing ones stay untouched.
   const bytes=await doc.save({useObjectStreams:true,addDefaultPage:false,updateFieldAppearances:false});
   emit({stage:'writing',completed:fields.length,total:fields.length,percent:100,message:'Form fields saved'});

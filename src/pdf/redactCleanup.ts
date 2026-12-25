@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFObject, PDFRawStream, PDFRef, PDFStream, PDFString } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFObject, PDFRawStream, PDFRef, PDFStream, PDFString, decodePDFRawStream } from 'pdf-lib';
 import type { Area } from './redactPdfium';
 
 const name = (value: string): PDFName => PDFName.of(value);
@@ -41,6 +41,29 @@ export function separatePages(doc: PDFDocument, pages: readonly number[]): boole
     const refs = contentsOf(page - 1); if (refs.some(ref => contentUse.get(ref.toString())! > 1)) { node.set(name('Contents'), context.obj(refs.map(ref => { const stream = context.lookup(ref); return stream instanceof PDFStream ? copyStream(stream) : ref; }))); changed = true; }
     changed ||= before;
   }
+  return changed;
+}
+
+/** When the engine writes a changed group, it applies the group's own shift or scale twice. A group without one is written correctly, so the shift moves into its contents. */
+export function settleGroups(doc: PDFDocument, pages: readonly number[]): boolean {
+  const context = doc.context, seen = new Set<string>(); let changed = false;
+  const numbers = (value: PDFObject | undefined, count: number): number[] | null => { const list = value instanceof PDFArray && value.size() === count ? value.asArray().map(item => context.lookup(item)) : []; return list.length && list.every(item => item instanceof PDFNumber) ? list.map(item => (item as PDFNumber).asNumber()) : null; };
+  const walk = (resources: PDFObject | undefined, depth: number): void => {
+    const objects = resources instanceof PDFDict ? resources.lookup(name('XObject')) : undefined; if (!(objects instanceof PDFDict) || depth > 30) return;
+    for (const [, ref] of objects.entries()) {
+      const stream = context.lookup(ref); if (!(stream instanceof PDFStream) || stream.dict.lookup(name('Subtype')) !== name('Form')) continue;
+      if (!(ref instanceof PDFRef) || seen.has(ref.toString())) continue; seen.add(ref.toString());
+      walk(stream.dict.lookup(name('Resources')), depth + 1);
+      const matrix = numbers(stream.dict.lookup(name('Matrix')), 6), box = numbers(stream.dict.lookup(name('BBox')), 4); if (!matrix || !box || matrix.join() === '1,0,0,1,0,0' || !(stream instanceof PDFRawStream)) continue;
+      const [a, b, c, d, e, f] = matrix as [number, number, number, number, number, number], [x1, y1, x2, y2] = box as [number, number, number, number], corners = [[x1, y1], [x2, y1], [x1, y2], [x2, y2]].map(([x, y]) => [a * x! + c * y! + e, b * x! + d * y! + f]), xs = corners.map(point => point[0]!), ys = corners.map(point => point[1]!);
+      let inner: Uint8Array; try { inner = decodePDFRawStream(stream).decode(); } catch { continue; }
+      // The old edge stays as a cut, because a turned group is larger than its new box.
+      const encode = (text: string): Uint8Array => new TextEncoder().encode(text), parts = [encode(`q ${matrix.map(value => +value.toFixed(6)).join(' ')} cm ${x1} ${y1} ${x2 - x1} ${y2 - y1} re W n\n`), inner, encode('\nQ')], contents = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0)); let at = 0; for (const part of parts) { contents.set(part, at); at += part.length; }
+      const dict = stream.dict.clone(context); for (const key of ['Filter', 'DecodeParms', 'Length']) dict.delete(name(key));
+      dict.set(name('Matrix'), context.obj([1, 0, 0, 1, 0, 0])); dict.set(name('BBox'), context.obj([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)])); context.assign(ref, PDFRawStream.of(dict, contents)); changed = true;
+    }
+  };
+  for (const page of pages) walk(doc.getPage(page - 1).node.Resources(), 0);
   return changed;
 }
 

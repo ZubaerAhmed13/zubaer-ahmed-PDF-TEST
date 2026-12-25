@@ -5,6 +5,7 @@ import { cropPdf, editMetadata, annotatePdf, signPdfVisually } from '../pdf/esse
 import { addImageWatermark } from '../pdf/imageWatermark';
 import { metadata } from '../pdf/metadata';
 import { createFormFields } from '../pdf/formCreation';
+import { salvage } from '../pdf/salvage';
 import { normalizePdfError } from '../pdf/errors';
 import type { OperationResult, WorkerRequest, WorkerResponse } from '../pdf/types';
 
@@ -17,6 +18,7 @@ import type { WorkflowStep } from '../workflows/workflowEngine';
 
 const handlers = {
   'workflow-preflight': async (files: import('../pdf/types').InputFile[], options: Record<string, unknown>): Promise<OperationResult> => ({ outputs: [], info: { preflight: JSON.stringify(await preflightWorkflow(files[0]!.buffer, options.steps as WorkflowStep[])) } }),
+  salvage,
   'document-inspect': async (files: import('../pdf/types').InputFile[]): Promise<OperationResult> => ({ outputs: [], info: { inspection: JSON.stringify(await inspectDocument(files[0]!.buffer)) } }),
   'direct-edit': applyEditorChanges,
   'direct-edit-inspect': inspectDirectEdit,
@@ -50,7 +52,7 @@ self.addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
   const request = event.data;
   const handler = handlers[request.operation];
   void (async () => {
-    if (!['workflow-preflight','document-inspect','images-to-pdf','metadata'].includes(request.operation)) for (const file of request.files) if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) await inspectDocument(file.buffer);
+    if (!['workflow-preflight','salvage','document-inspect','images-to-pdf','metadata'].includes(request.operation)) for (const file of request.files) if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) await inspectDocument(file.buffer);
     return handler(request.files, request.options, (operationProgress) => {
     const response: WorkerResponse = { requestId: request.requestId, type: 'progress', progress: operationProgress };
     self.postMessage(response);

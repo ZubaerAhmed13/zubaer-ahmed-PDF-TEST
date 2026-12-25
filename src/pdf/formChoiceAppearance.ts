@@ -7,7 +7,7 @@ import {
 // Use the public rendering primitives while keeping selection tied to option
 // identity. Comparing wrapped line text to the selected label loses highlights
 // and can incorrectly highlight identical fragments of another option.
-function defaultStyle(target:{getDefaultAppearance():string|undefined}):{fontSize?:number;color?:Color}{
+export function defaultStyle(target:{getDefaultAppearance():string|undefined}):{fontSize?:number;color?:Color}{
   const tokens=(target.getDefaultAppearance()??'').replace(/%[^\r\n]*/g,'').trim().split(/\s+/),style:{fontSize?:number;color?:Color}={};
   const numbers=(end:number,count:number):number[]|undefined=>{
     const raw=tokens.slice(end-count,end);if(raw.length!==count||raw.some(token=>!(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(token))))return;

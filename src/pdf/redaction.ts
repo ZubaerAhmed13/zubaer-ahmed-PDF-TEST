@@ -3,7 +3,7 @@ import wasmUrl from '@embedpdf/pdfium/pdfium.wasm?url';
 import { visibleFrame } from './directEdit';
 import { displaySize, pdfBounds, toDisplay } from './editModel';
 import { findPattern, findWords, redactPatterns, type RedactPattern } from './redactPatterns';
-import { cleanAfterRedaction, separatePages } from './redactCleanup';
+import { cleanAfterRedaction, separatePages, settleGroups } from './redactCleanup';
 import type { Area, EncodeJpeg, Redactor } from './redactPdfium';
 import { asNewField, detectFields, type PageLayout } from './formDetection';
 import { MAX_NEW_FIELDS, type NewFormField } from './formFieldDefinitions';
@@ -36,7 +36,7 @@ export async function findWith(engine: Redactor, source: Uint8Array, search: { q
 export async function redactWith(engine: Redactor, source: Uint8Array, marks: readonly RedactionMark[], settings: RedactionSettings, encode?: EncodeJpeg, progress: (done: number, total: number) => void = () => {}): Promise<OperationResult> {
   if (!marks.length || marks.length > MAX_REDACTIONS) throw Error(`Choose between one and ${MAX_REDACTIONS.toLocaleString('en')} redaction areas.`);
   const before = await PDFDocument.load(source, { updateMetadata: false }), areas = areasByPage(before, marks);
-  const input = separatePages(before, [...areas.keys()]) ? await before.save() : source;
+  const numbers = [...areas.keys()], separated = separatePages(before, numbers), input = settleGroups(before, numbers) || separated ? await before.save({ updateFieldAppearances: false }) : source;
   const { bytes, pages, leftover } = await engine.redact(input, areas, { color: rgb(settings.color), label: settings.label.slice(0, 60) }, encode, progress);
   const doc = await PDFDocument.load(bytes, { updateMetadata: false }), report = cleanAfterRedaction(doc, areas, pages.flatMap(page => page.removed), settings.sanitize);
   const output = await doc.save({ useObjectStreams: true, updateFieldAppearances: false }), pictures = pages.filter(page => page.asPicture).map(page => page.page);

@@ -16,6 +16,7 @@ import { extractAndSearchText } from '../pdf/textExtraction';
 import { comparePdfs } from '../pdf/pdfComparison';
 import { runQpdfOperation } from '../pdf/qpdfWorkerClient';
 import { verifyRepairedPdf } from '../pdf/repairVerification';
+import {findTrouble,mayBeTheFile,showTrouble} from './fileTrouble';
 import { mountReview, type ReviewData } from './reviewResults';
 import {createEditorDraft,createOrganizerDraft,safeOptionValues,restoreOptions} from './draft';
 import {mountToolSearch} from './toolSearch';
@@ -1042,7 +1043,7 @@ class DocFlowV2 {
         else this.paintSelectedThumbnails();
         const selection=this.root.querySelector<HTMLElement>('.df2-page-selection');if(selection)selection.hidden=false;
       }
-    }catch(error){if(generation===this.renderId){const locked=error instanceof Error&&error.name==='PasswordException',message=locked?this.tool?.id==='unlock-pdf'?'This PDF is locked. Enter its password and choose Unlock PDF.':'This PDF has a password. Unlock it first with the tool Unlock PDF.':error instanceof Error?error.message:'Preview unavailable';status.textContent=message;canvas.hidden=locked;if(isEditor(this.tool?.id)||this.tool?.id==='sign-visual'){this.message(message);this.root.querySelectorAll<HTMLButtonElement>('[data-signature-place],[data-signature-type],[data-run]').forEach(button=>{button.disabled=true;});}}}
+    }catch(error){if(generation===this.renderId){const locked=error instanceof Error&&error.name==='PasswordException',message=locked?this.tool?.id==='unlock-pdf'?'This PDF is locked. Enter its password and choose Unlock PDF.':'This PDF has a password. Unlock it first with the tool Unlock PDF.':error instanceof Error?error.message:'Preview unavailable';status.textContent=message;canvas.hidden=locked;if(this.tool&&!['unlock-pdf','repair-pdf','protect-pdf'].includes(this.tool.id))void this.explain(error);if(isEditor(this.tool?.id)||this.tool?.id==='sign-visual'){this.message(message);this.root.querySelectorAll<HTMLButtonElement>('[data-signature-place],[data-signature-type],[data-run]').forEach(button=>{button.disabled=true;});}}}
   }
   private async nativeBytes(source:NativeEditPlan):Promise<ArrayBuffer>{
     const file=this.files[0];if(!file)throw Error('Choose a PDF first.');
@@ -1170,7 +1171,7 @@ class DocFlowV2 {
     const compressionMarkup=compression?`<section class="df2-compression-summary" data-compression-summary aria-label="Compression results"><strong>${compression.savedBytes>0?compression.percent+'% smaller':'No size reduction'}</strong><p>Original ${bytes(compression.input)} → Result ${bytes(compression.output)}</p><p>${value.info?.provider?'Review image detail and page appearance in the exported PDF.':(compression.recompressed?compression.recompressed+(compression.recompressed===1?' image':' images')+' compressed. ':'')+'Text and drawings are unchanged.'}</p>${compression.savedBytes?'':'<p>This document may already be optimised or use unsupported image encodings. Your original is available below.</p>'}</section>`:'';
     // What was found comes first; the reports to download come after it.
     const findings=tool.id==='compare'||tool.id==='text-search';
-    const warning=value.info?.warning?`<p class="df2-review-warning" role="status">${tool.id==='repair-pdf'?'The file was damaged. DocFlow rebuilt its structure. Please look through all pages, because lost content cannot be brought back.':esc(String(value.info.warning))}</p>`:'';
+    const warning=value.info?.warning?`<p class="df2-review-warning" role="status">${tool.id==='repair-pdf'?(Number(value.info.expectedPages)>Number(value.info.recoveredPages)?`The file was badly damaged. DocFlow saved ${Number(value.info.recoveredPages)} of ${Number(value.info.expectedPages)} pages. The rest is missing from the file.`:'The file was damaged. DocFlow rebuilt its structure. Please look through all pages, because lost content cannot be brought back.'):esc(String(value.info.warning))}</p>`:'';
     this.root.innerHTML=this.header()+`<main id="df2-main" class="df2-result">${phoneBar(tool.name,'')}${this.crumbs()}${this.progress()}
       <div class="df2-result-card"><span class="df2-result-check ${this.review?.kind==='pipeline'?'df2-result-queue':''}" aria-hidden="true">${this.review?.kind==='pipeline'?'≡':'✓'}</span><p class="df2-overline">${this.review?.kind==='pipeline'?'QUEUE FINISHED':'DOCUMENT READY'}</p>
         <h1>${this.review?.kind==='pipeline'?'Your queue results.':this.review?.kind==='images'?'Your images are ready.':this.review?.kind==='pdf'?'Your PDF is ready.':this.review?'Your analysis is ready.':tool.id==='metadata'?'About this PDF':'Your document is ready.'}</h1><p>${this.review?.kind==='pipeline'?'Check each file status and review the completed PDFs. Return to editing to retry failed or cancelled files with their original settings.':this.review?.kind==='images'?'Review each extracted image below. Download a PNG or the complete ZIP archive.':this.review?.kind==='pdf'?'Review the actual exported PDF below before downloading and sharing.':this.review?'Review the findings below and download the detailed reports.': 'Your original file has not been overwritten.'}</p>
@@ -1479,17 +1480,34 @@ class DocFlowV2 {
       }else if(['protect-pdf','unlock-pdf','repair-pdf'].includes(tool.id)){
         const operation=tool.id==='protect-pdf'?'protect':tool.id==='unlock-pdf'?'unlock':'repair';
         const password=operation==='repair'?'':String(options.securityPassword??'');
-        const running=runQpdfOperation(operation,input[0]!,password,p=>progressMessage(p.message+' · '+p.percent+'%'),
-          operation==='protect'&&options.restrict===true?{ownerPassword:String(options.permissionsPassword),print:options.allowPrint as 'none',edit:options.allowEdit as 'none',copy:options.allowCopy===true}:undefined);
+        const restrictions=()=>operation==='protect'&&options.restrict===true?{ownerPassword:String(options.permissionsPassword),print:options.allowPrint as 'none',edit:options.allowEdit as 'none',copy:options.allowCopy===true}:undefined;
+        const running=runQpdfOperation(operation,input[0]!,password,p=>progressMessage(p.message+' · '+p.percent+'%'),restrictions());
         this.cancel=running.cancel;
-        result=await running.result;
+        const verify=async(candidate:OperationResult,note:string):Promise<OperationResult>=>{
+          const bytes=candidate.outputs[0]?.buffer;if(!bytes)throw Error('The PDF engine returned no file.');
+          if(generation!==this.processingGeneration)throw new DOMException('Operation cancelled','AbortError');
+          const validation=new AbortController();this.cancel=()=>validation.abort();
+          await verifyRepairedPdf(bytes,validation.signal,(page,total)=>progressMessage(note+' '+page+' of '+total),operation==='protect'?password:undefined);return candidate;
+        };
         if(operation==='repair'){
-          if(generation!==this.processingGeneration)return;
-          const bytes=result.outputs[0]?.buffer;
-          if(!bytes)throw Error('qpdf returned no output.');
-          const validation=new AbortController();
-          this.cancel=()=>validation.abort();
-          await verifyRepairedPdf(bytes,validation.signal,(page,total)=>progressMessage('Validating repaired page '+page+' of '+total));
+          try{result=await verify(await running.result,'Validating repaired page');}
+          catch(error){
+            if(generation!==this.processingGeneration||error instanceof DOMException&&error.name==='AbortError')throw error;
+            // The usual repair found no way into the file, so its pages are collected one by one.
+            progressMessage('Looking for pages that can be saved…');const saving=runWorkerOperation('salvage',[{name:this.files[0]!.name,type:'application/pdf',buffer:await this.files[0]!.arrayBuffer()}],{},p=>progressMessage(p.message));this.cancel=saving.cancel;
+            result=await verify(await saving.result,'Validating saved page');
+          }
+        }else{
+          result=await running.result;
+          // A damaged source can make a file that other programs cannot open. Nobody should find that out later.
+          if(result.info?.warning){try{
+            if(operation==='protect'){
+              // Clean the structure first, then protect the clean file.
+              const file=this.files[0]!,cleaning=runWorkerOperation('salvage',[{name:file.name,type:'application/pdf',buffer:await file.arrayBuffer()}],{},()=>progressMessage('Correcting the structure of the file…'));this.cancel=cleaning.cancel;
+              const clean=(await cleaning.result).outputs[0]!.buffer,again=runQpdfOperation('protect',{name:file.name,type:'application/pdf',buffer:clean},password,p=>progressMessage(p.message+' · '+p.percent+'%'),restrictions());this.cancel=again.cancel;result=await again.result;result.info!.warning='corrected';
+            }
+            result=await verify(result,'Checking page');}catch(error){if(generation!==this.processingGeneration||error instanceof DOMException&&error.name==='AbortError')throw error;const damaged=Error('This PDF is damaged. Repair it first.');damaged.name='INVALID_PDF';throw damaged;}
+            result.info!.warning='The file had small faults in its structure, which DocFlow corrected. Please look through the pages.';}
         }
       }else if(tool.id==='pdf-to-images'&&['docx','xlsx','pptx'].includes(String(options.format))){
         let cancelled=false;this.cancel=()=>{cancelled=true;};
@@ -1523,6 +1541,7 @@ class DocFlowV2 {
       if(tool.id==='sign-visual'&&generation===this.processingGeneration){result.outputs[0]!.name='visually-signed.pdf';this.review={kind:'pdf',title:'Review visually signed PDF',buffer:result.outputs[0]!.buffer};}
       if(tool.id==='forms'&&generation===this.processingGeneration)this.review={kind:'pdf',title:addingFields?'Review PDF with new form fields':'Review '+(options.flatten?'flattened':'filled')+' PDF form',buffer:result.outputs[0]!.buffer};
       if(generation!==this.processingGeneration)return;
+      if(result.info?.attachmentsLeftOut)result.info.warning=`The original has ${result.info.attachmentsLeftOut===1?'an attached file':result.info.attachmentsLeftOut+' attached files'}. Attached files belong to the whole document, so they are not part of this extract.`;
       if(tool.id==='watermark')this.review={kind:'pdf',title:'Review watermarked PDF',buffer:result.outputs[0]!.buffer};
       // The unredacted or unprotected source must not stay one tap away.
       if(clearsHistory(tool.id)){this.revisions.clear();this.files.forEach(file=>this.recents.remove(file));this.viewerFile=null;}
@@ -1531,8 +1550,13 @@ class DocFlowV2 {
       this.cancel=()=>{};
       // Hashchange is the single authority for transition to result stage.
       location.hash=base+tool.id+'/result';
-    }catch(error){if(generation===this.processingGeneration)this.message(error instanceof Error?'Could not finish: '+error.message:'Processing failed.');}
+    }catch(error){if(generation===this.processingGeneration){this.message(error instanceof Error?'Could not finish: '+error.message:'Processing failed.');void this.explain(error);}}
     finally {if(generation===this.processingGeneration){this.setProcessing(false);if(button)button.disabled=false;this.cancel=()=>{};}}
+  }
+  /** When a file is the reason for a failure, says what is wrong with it and offers the tool that helps. */
+  private async explain(error:unknown):Promise<void>{
+    if(!mayBeTheFile(error)||!this.tool)return;const generation=this.navigationGeneration,trouble=await findTrouble(this.files,this.tool.id),work=this.root.querySelector<HTMLElement>('.df2-work');
+    if(!trouble||!work||generation!==this.navigationGeneration||this.stage!=='work')return;this.message('Could not finish: '+trouble.title+'.');showTrouble(work,trouble,(tool,file)=>void this.openFiles(tool,[file]));
   }
   private paintPipelineReport():void{const host=this.root.querySelector<HTMLElement>('[data-pipeline-live]');if(host){host.replaceChildren();if(this.pipelineReport)mountPipelineReport(host,this.pipelineReport);}}
   private async executePipeline(mode:'run'|'retry'|'check'):Promise<void>{

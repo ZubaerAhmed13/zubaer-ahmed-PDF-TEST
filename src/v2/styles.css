@@ -691,3 +691,9 @@ body:has(.update-banner) .df2-work { height:auto; min-height:0; flex:1; }
 .df2-properties{margin:0;text-align:left;border:1px solid #dfe4ed;border-radius:14px;overflow:hidden;background:#fff}.df2-properties>div{display:grid;grid-template-columns:minmax(110px,170px) minmax(0,1fr);gap:14px;padding:11px 18px;font-size:14px;line-height:1.5}.df2-properties>div+div{border-top:1px solid #edf0f5}.df2-properties dt{color:#56637b;font-weight:650}.df2-properties dd{margin:0;overflow-wrap:anywhere}.df2-properties dd[data-empty]{color:#66738a}.df2-form-note{font-size:12.5px;line-height:1.6;color:#526078}
 .df2-scan-review .scan-auto{width:100%;margin:0;background:var(--df2-accent);border-color:var(--df2-accent);color:#fff;font:inherit;font-weight:700;cursor:pointer}.df2-scan-review .scan-auto:disabled{opacity:.6;cursor:progress}.df2-scan-review [data-scan-auto-status]{margin:8px 0;line-height:1.5}.df2-scan-review [data-scan-auto-status]:empty{display:none}.df2-scan-review .scan-review-pair:not(:empty){margin-bottom:12px}.df2-scan-review figcaption{font-size:12px;margin-top:4px}
 .scan-corner-box{position:relative}.scan-corner-dot{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;cursor:grab;touch-action:none}.scan-corner-dot::before{content:"";position:absolute;inset:8px;border:2px solid #fff;border-radius:50%;background:var(--df2-accent);box-shadow:0 1px 4px #0007}
+
+/* What is wrong with a file, and the tool that helps. */
+.df2-trouble{position:fixed;z-index:60;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(520px,calc(100vw - 24px));padding:18px 20px;border-radius:16px;background:#fff;color:#17213c;box-shadow:0 12px 40px #17213c40;border:1px solid #d9dfeb}
+.df2-trouble b{display:block;font-size:16px;margin-bottom:4px}
+.df2-trouble p{margin:0;font-size:14px;line-height:1.5;color:#3f4b66;overflow-wrap:anywhere}
+.df2-trouble-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}

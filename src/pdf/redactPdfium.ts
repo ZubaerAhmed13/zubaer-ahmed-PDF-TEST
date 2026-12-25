@@ -213,14 +213,14 @@ export async function createRedactor(wasmBinary: Uint8Array): Promise<Redactor> 
     p.FPDFImageObj_SetMatrix(image, w, 0, 0, h, box.left, box.bottom);
     if (!p.FPDFPage_InsertObjectAtIndex(page, image, 0)) throw Error('A page picture could not be placed.');
   }
-  async function onePage(doc: number, number: number, areas: Area[], style: RedactStyle, encode: EncodeJpeg | undefined): Promise<PageOutcome> {
+  async function onePage(doc: number, number: number, areas: Area[], style: RedactStyle, encode: EncodeJpeg | undefined, forced: boolean): Promise<PageOutcome & { changed: Area[] }> {
     const page = p.FPDF_LoadPage(doc, number - 1); if (!page) throw Error(`Page ${number} could not be opened.`);
     try {
       const before = lettersOf(page), hits = before.all.map(letter => areas.some(area => letterHit(letter, area, .05))), changed: Area[] = [...areas], removed: string[] = [];
       // Touching a letter removes all of it, so its whole box may change.
       before.all.forEach((letter, i) => { if (hits[i]) changed.push(letter.box); });
       for (const area of areas) { const words = before.all.map((letter, i) => ({ letter, i })).filter(({ letter }) => letterHit(letter, area, .05) || !visible(letter.code) && touches({ ...letter.box, right: letter.box.right + .1, top: letter.box.top + .1 }, area)).map(({ letter }) => letter.code ? String.fromCodePoint(letter.code) : '').join('').replace(/\s+/g, ' ').trim(); if (words) removed.push(words); }
-      const shot = picture(page), photos: number[] = [], imageBoxes: Area[] = []; let asPicture = false, reason = '', pictures = 0, drawings = 0;
+      const shot = picture(page), photos: number[] = [], imageBoxes: Area[] = []; let asPicture = forced, reason = forced ? 'look' : '', pictures = 0, drawings = 0;
       const visit = (container: number, form: Matrix, nested: boolean): void => {
         const count = nested ? p.FPDFFormObj_CountObjects(container) : p.FPDFPage_CountObjects(page);
         for (let i = count - 1; i >= 0 && !asPicture; i--) {
@@ -261,7 +261,7 @@ export async function createRedactor(wasmBinary: Uint8Array): Promise<Redactor> 
       } else if (encode) for (const photo of photos) await shrinkPhoto(page, photo, encode);
       drawBoxes(doc, page, areas, style, frame(page).turn);
       if (!p.FPDFPage_GenerateContent(page)) throw Error(`Page ${number} could not be rewritten.`);
-      return { page: number, removed, letters: hits.filter(Boolean).length, pictures, drawings, asPicture, reason };
+      return { page: number, removed, letters: hits.filter(Boolean).length, pictures, drawings, asPicture, reason, changed };
     } finally { p.FPDF_ClosePage(page); }
   }
   function save(doc: number): Uint8Array {
@@ -290,6 +290,17 @@ export async function createRedactor(wasmBinary: Uint8Array): Promise<Redactor> 
       }
       return [...found].map(([text, pages]) => ({ text, pages }));
     } finally { if (doc) p.FPDF_CloseDocument(doc); free(ptr); }
+  }
+  /** Compares the finished file with the original: apart from the marks, every page has to look the same. */
+  function differing(source: number, size: number, bytes: Uint8Array, pages: readonly { page: number; asPicture: boolean; changed: readonly Area[] }[]): number[] {
+    const ptr = alloc(bytes.length); let before = 0, after = 0;
+    try {
+      m.HEAPU8.set(bytes, ptr); before = p.FPDF_LoadMemDocument(source, size, ''); after = p.FPDF_LoadMemDocument(ptr, bytes.length, ''); if (!before || !after) throw Error('The redacted PDF could not be checked.');
+      return pages.filter(({ page, asPicture, changed }) => {
+        if (asPicture) return false; const a = p.FPDF_LoadPage(before, page - 1), b = p.FPDF_LoadPage(after, page - 1);
+        try { return !a || !b || !restUnchanged(picture(a), picture(b), changed); } finally { if (a) p.FPDF_ClosePage(a); if (b) p.FPDF_ClosePage(b); }
+      }).map(({ page }) => page);
+    } finally { if (before) p.FPDF_CloseDocument(before); if (after) p.FPDF_CloseDocument(after); free(ptr); }
   }
   return {
     contents(source, visit) {
@@ -335,14 +346,18 @@ export async function createRedactor(wasmBinary: Uint8Array): Promise<Redactor> 
       } finally { if (doc) p.FPDF_CloseDocument(doc); free(ptr); }
     },
     async redact(source, marks, style, encode, progress) {
-      const ptr = alloc(source.length); let doc = 0;
+      const ptr = alloc(source.length), forced = new Set<number>(), order = [...marks].sort((a, b) => a[0] - b[0]);
       try {
-        m.HEAPU8.set(source, ptr); doc = p.FPDF_LoadMemDocument(ptr, source.length, ''); if (!doc) throw Error('This PDF could not be opened for redaction. Try Repair PDF first.');
-        const pages: PageOutcome[] = []; let done = 0;
-        for (const [number, areas] of [...marks].sort((a, b) => a[0] - b[0])) { progress(done++, marks.size); pages.push(await onePage(doc, number, areas, style, encode)); }
-        const bytes = save(doc), words = [...new Set(pages.flatMap(page => page.removed).filter(text => text.length >= 4 && text.length <= 200 && /[\p{L}\p{N}]{3}/u.test(text)))].slice(0, 300);
-        return { bytes, pages, leftover: check(bytes, marks, words, !!style.label.trim()) };
-      } finally { if (doc) p.FPDF_CloseDocument(doc); free(ptr); }
+        m.HEAPU8.set(source, ptr);
+        for (;;) {
+          const doc = p.FPDF_LoadMemDocument(ptr, source.length, ''), pages: (PageOutcome & { changed: Area[] })[] = []; let bytes: Uint8Array, done = 0; if (!doc) throw Error('This PDF could not be opened for redaction. Try Repair PDF first.');
+          try { for (const [number, areas] of order) { progress(done++, marks.size); pages.push(await onePage(doc, number, areas, style, encode, forced.has(number))); } bytes = save(doc); } finally { p.FPDF_CloseDocument(doc); }
+          // A page that the engine cannot write correctly is done again as a picture, and nobody gets a damaged page.
+          const damaged = differing(ptr, source.length, bytes, pages).filter(number => !forced.has(number)); if (damaged.length) { damaged.forEach(number => forced.add(number)); continue; }
+          const words = [...new Set(pages.flatMap(page => page.removed).filter(text => text.length >= 4 && text.length <= 200 && /[\p{L}\p{N}]{3}/u.test(text)))].slice(0, 300);
+          return { bytes, pages: pages.map(({ changed: _, ...page }) => page), leftover: check(bytes, marks, words, !!style.label.trim()) };
+        }
+      } finally { free(ptr); }
     }
   };
 }

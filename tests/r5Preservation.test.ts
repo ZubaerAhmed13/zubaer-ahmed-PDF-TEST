@@ -21,7 +21,7 @@ describe('R5 document inspection and export consequences', () => {
   });
   it('gives page-copy losses and whole-document active-content preservation consequences', async () => {
     const report = await inspectDocument((await riskyCorpus()).buffer as ArrayBuffer);
-    expect(preservationConsequences('merge', report).join(' ')).toMatch(/bookmarks.*labels.*forms.*attachments/i);
+    expect(preservationConsequences('merge', report).join(' ')).toMatch(/bookmarks.*form fields.*attachments.*labels/i);
     expect(preservationConsequences('rotate', report).join(' ')).toMatch(/preserve.*active content/i);
     expect(preservationConsequences('rotate', report).join(' ')).toMatch(/invalidat.*signature/i);
     expect(preservationConsequences('redact-secure', report).join(' ')).toMatch(/removed from the file for good.*pages as pictures/i);

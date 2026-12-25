@@ -52,7 +52,7 @@ export async function metadata(files: InputFile[], _options: Record<string, unkn
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (/encrypt|password/i.test(message)) {
-      throw new PdfOperationError('PASSWORD_REQUIRED', `${file.name} is encrypted or requires a password.`, message);
+      throw new PdfOperationError('PASSWORD_REQUIRED', `${file.name} is locked. Unlock it first with the tool Unlock PDF.`, message);
     }
     throw new PdfOperationError('INVALID_PDF', `${file.name} could not be parsed.`, message);
   }
