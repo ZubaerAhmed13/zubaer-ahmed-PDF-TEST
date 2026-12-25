@@ -139,7 +139,7 @@ test('one import can organize, annotate and number, with exact previous and next
       const text = (await result.getTextContent()).items.map(item => 'str' in item ? item.str : '').join(' ');
       expect(text).toContain(label);
       expect((await result.getAnnotations()).map(item => item.contentsObj?.str)).toContain('Verified note');
-      expect(text).toContain('Page ' + (index + 7) + ' of 2');
+      expect(text).toContain('Page ' + (index + 7) + ' of 8');
     }
   } finally { await opened.destroy(); }
 

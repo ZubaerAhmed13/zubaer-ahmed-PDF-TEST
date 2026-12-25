@@ -1480,8 +1480,8 @@ class DocFlowV2 {
       }else if(['protect-pdf','unlock-pdf','repair-pdf'].includes(tool.id)){
         const operation=tool.id==='protect-pdf'?'protect':tool.id==='unlock-pdf'?'unlock':'repair';
         const password=operation==='repair'?'':String(options.securityPassword??'');
-        const running=runQpdfOperation(operation,input[0]!,password,p=>progressMessage(p.message+' · '+p.percent+'%'),
-          operation==='protect'&&options.restrict===true?{ownerPassword:String(options.permissionsPassword),print:options.allowPrint as 'none',edit:options.allowEdit as 'none',copy:options.allowCopy===true}:undefined);
+        const restrictions=()=>operation==='protect'&&options.restrict===true?{ownerPassword:String(options.permissionsPassword),print:options.allowPrint as 'none',edit:options.allowEdit as 'none',copy:options.allowCopy===true}:undefined;
+        const running=runQpdfOperation(operation,input[0]!,password,p=>progressMessage(p.message+' · '+p.percent+'%'),restrictions());
         this.cancel=running.cancel;
         const verify=async(candidate:OperationResult,note:string):Promise<OperationResult>=>{
           const bytes=candidate.outputs[0]?.buffer;if(!bytes)throw Error('The PDF engine returned no file.');
@@ -1500,7 +1500,13 @@ class DocFlowV2 {
         }else{
           result=await running.result;
           // A damaged source can make a file that other programs cannot open. Nobody should find that out later.
-          if(result.info?.warning){try{result=await verify(result,'Checking page');}catch(error){if(generation!==this.processingGeneration||error instanceof DOMException&&error.name==='AbortError')throw error;const damaged=Error('This PDF is damaged. Repair it first.');damaged.name='INVALID_PDF';throw damaged;}
+          if(result.info?.warning){try{
+            if(operation==='protect'){
+              // Clean the structure first, then protect the clean file.
+              const file=this.files[0]!,cleaning=runWorkerOperation('salvage',[{name:file.name,type:'application/pdf',buffer:await file.arrayBuffer()}],{},()=>progressMessage('Correcting the structure of the file…'));this.cancel=cleaning.cancel;
+              const clean=(await cleaning.result).outputs[0]!.buffer,again=runQpdfOperation('protect',{name:file.name,type:'application/pdf',buffer:clean},password,p=>progressMessage(p.message+' · '+p.percent+'%'),restrictions());this.cancel=again.cancel;result=await again.result;result.info!.warning='corrected';
+            }
+            result=await verify(result,'Checking page');}catch(error){if(generation!==this.processingGeneration||error instanceof DOMException&&error.name==='AbortError')throw error;const damaged=Error('This PDF is damaged. Repair it first.');damaged.name='INVALID_PDF';throw damaged;}
             result.info!.warning='The file had small faults in its structure, which DocFlow corrected. Please look through the pages.';}
         }
       }else if(tool.id==='pdf-to-images'&&['docx','xlsx','pptx'].includes(String(options.format))){

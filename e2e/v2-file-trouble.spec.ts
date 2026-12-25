@@ -32,6 +32,10 @@ test('a cut-off file is repaired from the notice',async({page})=>{
   const whole=await pdf(),cut=whole.subarray(0,whole.toString('latin1').lastIndexOf('\nxref'));await open(page,'rotate',cut,'cut.pdf');await page.locator('[data-trouble]').getByRole('button',{name:'Repair this PDF'}).click();
   await expect(page).toHaveURL(/#\/tools\/repair-pdf\/work$/);await page.locator('[data-run]').click();await expect(page.locator('.df2-review-warning')).toContainText('The file was damaged');expect(await texts(await download(page))).toEqual(['Original page 1','Original page 2','Original page 3']);
 });
+test('protecting a damaged file first corrects it',async({page})=>{
+  const whole=await pdf(),cut=whole.subarray(0,whole.toString('latin1').lastIndexOf('\nxref'));await open(page,'protect-pdf',cut,'cut.pdf');for(const field of await page.locator('input[type=password]:visible').all())await field.fill('Open-me-123');
+  await page.locator('[data-run]').click();await expect(page.locator('.df2-review-warning')).toContainText('small faults');const saved=await download(page);expect(saved.toString('latin1')).toMatch(/startxref\s+[1-9]\d*\s+%%EOF/);
+});
 test('a watermark and a form field take letters of any alphabet',async({page})=>{
   await open(page,'watermark',await pdf(1));await page.locator('[name=text]').fill('Доступ 日本');await page.locator('[data-run]').click();expect((await texts(await download(page)))[0]).toContain('Доступ 日本');
   const doc=await PDFDocument.create(),sheet=doc.addPage([400,300]);doc.getForm().createTextField('Name').addToPage(sheet,{x:30,y:200,width:250,height:26});await page.goto('about:blank');await open(page,'forms',Buffer.from(await doc.save()));await page.getByLabel('Name',{exact:true}).fill('জুবায়ের Привет');await page.locator('[name=flatten]').check();await page.locator('[data-run]').click();expect((await texts(await download(page)))[0]).toContain('Привет');
